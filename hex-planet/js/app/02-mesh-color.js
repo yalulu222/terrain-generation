@@ -1,0 +1,73 @@
+  // ---------- map options: 0 / 1 (default) / 2 ----------
+  var G={sea: __C[0],mt:1,np:12,tmp:0,wet:1,eqh: __C[1]},MSF=1,CRUST_CELLS=180,CRUST_CORES=2,CRUST_MODE=1,CRUST_SHAPE=50,pending=false;   // LK: share of the v34 crust-thickness effect on mountain width/strength that is kept (0 = v33 fixed values, 1 = full v34)
+  function TMPO(){return G.tmp/75}
+  function WETO(){return (G.wet-1)* __C[2]}
+  function gkey(){return [G.sea.toFixed(2),G.mt.toFixed(2),G.np,G.tmp,G.wet.toFixed(2),CRUST_CELLS,CRUST_CORES,CRUST_MODE,CRUST_SHAPE,G.eqh.toFixed(2),JSON.stringify(DV),JSON.stringify(CHG)].join('|')}
+  
+  
+  
+
+  
+  
+
+
+  
+  
+  
+
+
+  
+
+  function recordRustMetric(name,ms,detail){
+    var r=window.__hpRustMetrics||(window.__hpRustMetrics={calls:{},ms:{},totalMs:0});
+    r.calls[name]=(r.calls[name]||0)+1;r.ms[name]=(r.ms[name]||0)+ms;if(!detail)r.totalMs+=ms;
+  }
+  
+
+  // ---------- noise ----------
+  
+  
+  function vn(x,y,z){return window.__hpX.hp_vn(x,y,z,seed)}
+  function fbm(p){return window.__hpX.hp_fbm(p[0],p[1],p[2],seed)}
+  // Split the same six-octave FBM without allocating temporary coordinate/result arrays.
+  // Callers pass reusable two-number scratch buffers; the total remains bit-identical to fbm().
+  
+  
+
+  // ---------- icosphere ----------
+  function norm(p){var l=Math.hypot(p[0],p[1],p[2]);return [p[0]/l,p[1]/l,p[2]/l]}
+  function norm(p){var l=Math.hypot(p[0],p[1],p[2]);return [p[0]/l,p[1]/l,p[2]/l]}
+  function jitterAll(v){var x=window.__hpX,n=v.length,at=x.hp_jitter_buf(n),a=new Float64Array(x.memory.buffer,at,3*n),out=new Array(n),i;
+    for(i=0;i<n;i++)a.set(v[i],3*i);x.hp_jitter(level,seed);a=new Float64Array(x.memory.buffer,at,3*n);
+    for(i=0;i<n;i++)out[i]=[a[3*i],a[3*i+1],a[3*i+2]];return out}
+  // arbitrary frequency F: tiles = 10*F*F+2 (not limited to powers of two)
+  function ico2(F,flatFaces){var x=window.__hpX;x.hp_ico(F);
+    var P=new Float64Array(x.memory.buffer,x.verts(),x.vlen()),Q=new Uint32Array(x.memory.buffer,x.faces(),x.flen()),v=[],f=[],i;
+    v=window.__hpOwn3(P,P.length/3);
+    if(flatFaces)return {v:v,faces:new Uint32Array(Q),faceCount:Q.length/3};
+    for(i=0;i<Q.length;i+=3)f.push([Q[i],Q[i+1],Q[i+2]]);return {v:v,f:f}}
+
+  // ---------- terrain colour ----------
+  function hex(h){return [(h>>16&255)/255,(h>>8&255)/255,(h&255)/255]}
+  var C={deep:hex(0x1b4a78),shallow:hex(0x2f80a8),sand:hex(0xd9c68c),grass:hex( __C[11]),forest:hex(0x3a7a43),rock:hex(0x8b8678),snow:hex(0xf1f4f6),ice:hex( __C[12]),pent:hex( __C[13])};
+  var sea= __C[14],DEPTHK=16000;
+  function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  function cr(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+  function plateCol(q){var c=new THREE.Color().setHSL((q*.618)%1,.55,.55);return [c.r,c.g,c.b]}
+  
+  var KN=['심해','얕은 바다','평지','구릉','산악','고산 설봉'];
+  var HS=[[0, __C[19]],[ __C[20], __C[21]],[ __C[22],0x2aa6c4],[ __C[23],0x3cb878],[ __C[24], __C[25]],[ __C[26], __C[27]],[1,0xffffff]].map(function(s){return [s[0],hex(s[1])]});
+  function rampRun(vals,stops,smooth){var S=[],n=vals.length;stops.forEach(function(q){S.push(q[0],q[1][0],q[1][1],q[1][2])});
+    return rustF64('hp_ramp',[vals,S],3*n,function(f,p,o){f(p[0],n,p[1],stops.length,smooth?1:0,o)})}
+  function rampOne(x,stops,smooth){var r=rampRun([x],stops,smooth);return [r[0],r[1],r[2]]}
+  // 타일 색: 한 번의 그리기에 필요한 값을 모아 Rust에 한 번만 보냄
+  function rampTile(T,key,i,val,stops,smooth){var C=T.rampC;if(!C){C=T.rampC={};Promise.resolve().then(function(){T.rampC=null})}
+    var r=C[key];if(!r){var n=T.vv.length,a=new Float64Array(n),k;for(k=0;k<n;k++)a[k]=val(k);r=C[key]=window.__hpOwn(rampRun(a,stops,smooth))}
+    return [r[3*i],r[3*i+1],r[3*i+2]]}
+  
+  function stressStops(neg){var R=neg?[0x24323d,0x46307a,0x8e3fc4,0xe56be0,0xffe0fb]:[0x24323d,0x6b4a24,0xc9701c,0xffc21f,0xfffbd0];return [0,.12,.38,.68,1].map(function(x,k){return [x,hex(R[k])]})}
+  function stressTile(T,i){var neg=T.st[i]<0;return rampTile(T,neg?'sn':'sp',i,function(k){return Math.min(1,Math.abs(T.st[k])/.7)},stressStops(neg),false)}
+   var P={des:hex(0xdcc58b),dsh:hex(0xd9a063),dsc:hex(0xcfc3a0),sav:hex(0xbcb766),stc:hex(0xb4b88a),gra:hex(0x7fb65c),gtr:hex( __C[28]),frs:hex(0x3f8b4b),jun:hex(0x23783f),hil:hex(0x9c9467),tun:hex(0xa7b49c),tai:hex(0x4d7c62),rock:hex(0x8d867a),snow:hex(0xf3f6f8),ice:hex( __C[29]),sh:hex(0x52c2c6),md:hex(0x2b82b6),dp:hex(0x0a2a58),lake:hex(0x275f80)};
+  function mx(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
+  function ss(a,b,x){var t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
+  // biome colour: water by depth, land by temperature (latitude + altitude) and moisture, rock/snow by altitude

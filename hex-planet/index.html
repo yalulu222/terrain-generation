@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta property="og:type" content="website"><meta property="og:site_name" content="육각 타일 지구"><meta property="og:title" content="육각 타일 지구"><meta property="og:description" content="육각 타일 지구"><meta property="og:url" content="https://bright-pebble-o3g.solta.site/"><meta property="og:image" content="https://solta.now/og/s/bright-pebble-o3g?v=1"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="육각 타일 지구"><meta name="twitter:description" content="육각 타일 지구"><meta name="twitter:image" content="https://solta.now/og/s/bright-pebble-o3g?v=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>육각 타일 지구</title>
+
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/overrides.css">
+<link rel="stylesheet" href="css/ui-v3.css" id="ui2css">
+
+<script src="js/config.js"></script>
+<script src="js/diagnostics.js"></script>
+<script src="js/wasm-data.js"></script>
+<script src="js/render.js"></script>
+<script src="js/tile-store.js"></script>
+<script src="js/wasm-bridge.js"></script>
+</head>
+<body>
+<div id="stage"><div id="info"></div><div id="mapbox"><canvas id="mapc"></canvas><canvas id="mapm"></canvas><span id="mapt">몰바이데 도법 · 지도를 탭하면 지구본이 그 곳으로 돌아요</span><button id="mapx">닫기 ×</button></div><div id="bh"><button id="infoq" type="button" aria-pressed="true" aria-label="정보 표시 켜기/끄기" title="정보 표시 켜기/끄기">ⓘ</button><button id="advb" type="button" aria-expanded="false" aria-label="설정" title="설정">⚙</button><button id="fold" type="button" aria-label="하단 메뉴 접기" aria-controls="opts" aria-expanded="true" title="메뉴 접기/펴기">▾</button></div><div id="sel"></div><div id="busy" role="status" aria-live="polite"><i></i><span>행성을 만드는 중…</span></div></div>
+<div id="bar">
+  <div id="opts">
+    <div class="row"><span class="lb">단계</span><div class="chips">
+      <span style="opacity:.6;align-self:center;font-size:12px">지형</span><button id="terr" class="on" data-n="9">지형</button><button id="heat" data-n="3">고도</button><button id="plate" data-n="1">판 경계/개별판</button><button id="plateType">판 종류</button><button id="crust">지각 셀</button><button id="belt">옛 산맥</button><button id="stress" data-n="2">응력</button><span style="opacity:.6;align-self:center;font-size:12px">기후·해양</span><button id="temp">기온</button><button id="rain" data-n="7">강수량</button><button id="wet" data-n="6">수증기</button><button id="wind" data-n="4">바람</button><button id="cur" data-n="5">해류</button><span style="opacity:.6;align-self:center;font-size:12px">생태</span><button id="bio" data-n="8">바이옴</button></div></div>
+  </div>
+  <div id="sheet">
+  <div class="row adv"><span class="lb">크기</span><label class="lv"><input id="lv" type="range" min="16" max="192" value="96"><span id="lvn">96단계 · 92,162개</span></label></div>
+        <div class="row adv"><span class="lb">표시</span><div class="chips">
+      <button id="grid" class="on">격자선</button><button id="bord" class="on">판 경계</button><button id="map">지도</button><button id="paint">물감 지구본</button><button id="names">이름</button><button id="lat">위도선</button><button id="riv" class="on">강</button><button id="infob" class="on">정보 표시</button><button id="flow">강 방향</button><button id="rel" class="on">입체 지형</button><button id="pent">오각형</button></div></div>
+    <div class="row adv optrow"><span class="lb">바다 비율</span><label class="lv"><input id="g_sea" type="range" min="60" max="80" step="1" value="70"><span class="optval" id="v_sea">70%</span></label></div>
+    <div class="row adv optrow"><span class="lb">산지 강도</span><label class="lv"><input id="g_mt" type="range" min="60" max="150" step="1" value="100"><span class="optval" id="v_mt">1.00×</span></label></div>
+    <div class="row adv optrow"><span class="lb">초기 판 수</span><label class="lv"><input id="g_np" type="range" min="5" max="25" step="1" value="12"><span class="optval" id="v_np">12개</span></label></div>
+    <div class="row adv optrow"><span class="lb">기온</span><label class="lv"><input id="g_tmp" type="range" min="-8" max="8" step="1" value="0"><span class="optval" id="v_tmp">±0℃</span></label></div>
+    <div class="row adv optrow"><span class="lb">강수량</span><label class="lv"><input id="g_wet" type="range" min="50" max="180" step="1" value="100"><span class="optval" id="v_wet">1.00×</span></label></div>
+    <div class="row adv optrow"><span class="lb">적도 습도</span><label class="lv"><input id="g_eqh" type="range" min="40" max="100" step="5" value="50"><span class="optval" id="v_eqh">50%</span></label></div>
+    <div class="row adv optrow"><span class="lb">지각 셀 수</span><label class="lv"><input id="g_crustCells" type="range" min="30" max="400" step="5" value="180"><span class="optval" id="v_crustCells">180개</span></label></div>
+    <div class="row adv optrow"><span class="lb">대륙 수 기준 (지각 핵)</span><label class="lv"><input id="g_crustCores" type="range" min="1" max="10" step="1" value="2"><span class="optval" id="v_crustCores">2개</span></label></div>
+    <div class="row adv optrow"><span class="lb">대륙 구성</span><label class="lv"><input id="g_crustMode" type="range" min="0" max="2" step="1" value="1"><span class="optval" id="v_crustMode">보통</span></label></div>
+    <div class="row adv optrow"><span class="lb">대륙 모양 복잡도</span><label class="lv"><input id="g_crustShape" type="range" min="0" max="100" step="5" value="50"><span class="optval" id="v_crustShape">50%</span></label></div>
+    <div class="row adv"><span class="lb">맵</span><div class="chips"><button id="g_rnd">옵션 무작위</button><button id="seed">새 맵</button><button id="seednum"></button><button id="ero" class="on">침식 지형</button><button id="jit" class="on">타일 흔들기</button></div></div>
+    <div class="row adv"><span class="lb">실행</span><div class="chips">
+      <button id="genb">생성</button></div></div>
+    <div id="stash" hidden></div>
+  </div>
+</div>
+
+<script src="js/textures.js"></script>
+<script src="js/vendor/three.min.js"></script>
+<script src="js/extra-wasm.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ui/advanced-settings.js"></script>
+<script src="js/ui/layout-controls.js"></script>
+<script src="js/ui/ui-v3.js"></script>
+</body>
+</html>

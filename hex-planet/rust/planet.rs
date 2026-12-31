@@ -1,0 +1,10 @@
+include!("planet/grid.rs");
+include!("planet/water_flow.rs");
+include!("planet/terrain_field.rs");
+include!("planet/crust_map.rs");
+include!("planet/fire_biome.rs");
+include!("planet/erosion_rivers.rs");
+include!("planet/rain_names.rs");
+include!("planet/river_graph_finish.rs");
+include!("planet/color_maps.rs");
+include!("planet/plates_driver.rs");

@@ -2,27 +2,32 @@ name: Extract uploaded ZIP
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
 jobs:
-  extract:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Extract archive
         run: |
           if [ -f hex-planet.zip ]; then
-            unzip -o hex-planet.zip -d .
+            unzip -o hex-planet.zip -d /tmp/x
+            cp -r /tmp/x/hex-planet/. .
+            rm -rf hex-planet hex-planet.zip
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
-            if ! git diff --cached --quiet; then
-              git commit -m "Extract hex-planet.zip"
-              git push
-            fi
-          else
-            echo "hex-planet.zip not found"
-            exit 1
+            git diff --cached --quiet || { git commit -m "Extract hex-planet.zip"; git push; }
           fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: pages
+        uses: actions/deploy-pages@v4

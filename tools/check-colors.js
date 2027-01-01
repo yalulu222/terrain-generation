@@ -73,6 +73,10 @@ if(!child){
       ev('showRiv=false');go('강끔0:기본','terr');
       go('강끔1:기온','temp');go('강끔2:수증기','wet');go('강끔3:강수','rain');go('강끔4:기본','terr');
     }else{go(VIEWS[v]+':첫방문',v);go('기본:'+VIEWS[v]+'후',"terr");go(VIEWS[v]+':재방문',v)}
+    if(v==='chain'){   // getLayer() 반환 배열이 자기 버퍼를 가지며 화면 버퍼와 분리돼 있는지
+      const l=ev("planetService.getLayer('wet')").colors,gpu=c.__rsGeo.c,live=ev('globe.children[0].geometry.attributes.color.array');
+      if(l.byteOffset||l.byteLength!==l.buffer.byteLength||l.buffer===live.buffer||l.buffer===gpu.buffer||sha(l)!==sha(gpu))throw new Error('getLayer 배열 검사 실패');
+    }
     const S=c.__hpStat,T=ev('LAST.T');
     const world={seed:ev('seed'),level:ev('level'),tiles:T.kind.length,
       terrain:sha(Buffer.concat([S.ht,S.st,S.ob].map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength)))),sea:S.sea};

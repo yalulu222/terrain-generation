@@ -12,7 +12,9 @@
 2. WASM 의존성 조사: 완료 (클릭·화면 전환 빈도는 미실측)
 3. 진행 중
    1. 렌더러 재업로드 버그: 수정 완료, **브라우저 확인 대기**
-   2. `PlanetService` 도입: **진행 중**. `getTileInfo()` 완료(`js/app/09d-planet-service.js`, 호출부 `pick()`). Node 에서 해시 6종과 정보창 HTML 5,795개가 수정 전과 같음. **브라우저 확인 대기**(확인 전에는 `getLayer()` 를 시작하지 않음). 남음: `getLayer()`, `getWorldSnapshot()`, `generate()`
+   2. `PlanetService` 도입: **진행 중**. `getTileInfo()` 완료(브라우저 확인됨). `getLayer()` 완료: Node 에서 색 23상태·정보창·해시 일치, **브라우저 재확인 대기**. 남음: `getWorldSnapshot()`, `generate()`
+      - `getLayer()` 는 색 전용 경로만 담당. 메시 재생성 색은 `buildNow()` 에 있으며 `generate()` 단계 대상
+      - 화면 상태(`viewTemp` 등, `showPent`, `__env`)를 아직 전역에서 읽음. Worker 전에 요청 값으로 넘겨야 함
       - WASM 을 읽는 기존 헬퍼는 색칠 코드도 써서 제자리에 둠. Worker 이전 때 함께 옮겨야 함
       - Worker RPC 는 Promise 를 돌려주므로 그때 `pick()` 도 수정 필요
    3. 데이터 계약 확정: GenerationProgress, WorldSnapshot, MeshBuffers, TileInfo, LayerData, GenerationError. 전체 WASM 메모리 복사 금지, 대량 조회와 단일 조회 구분
@@ -55,7 +57,7 @@ export PATH=/usr/lib/rust-1.97/bin:$PATH
 
 ## 색상 경로 (getLayer 전에 알아둘 것)
 - 강 표시가 켜져 있으면 기본 ↔ 기온·수증기·강수·해류 전환은 `build()` 로 메시까지 다시 만듦 (`riverVisible()` 이 달라짐)
-- 색 전용 `recolor()` 는 기온↔수증기↔강수 전환, 또는 강을 끈 상태에서 탐
+- 색 전용 `recolor()`(색 계산은 `getLayer()`)는 기온↔수증기↔강수 전환, 또는 강을 끈 상태에서 탐
 - 강 끔 + `recolor` 로 돌아온 기본 화면은 `build` 결과와 4바이트(최대 1) 다름. 원본부터 그랬고 원인은 미확인
 - 색 기준은 정점 색만 다룸. 텍스처·선·화면 픽셀은 포함하지 않음
 

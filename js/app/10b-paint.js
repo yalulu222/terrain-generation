@@ -11,7 +11,13 @@
     if(viewTemp){load(TMPS,null,true);return function(i){return [tempOf(T,i,T.vv[i]),0,0,tempSea(T,i)?.1:0]}}
     load(HS,null,false);return function(i){return [Math.max(0,Math.min(1,T.ht[i])),0,0,0]}
   }
-  function recolor(key){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array,rs=LAST.ringStart,T=LAST.T,v=LAST.v,vf=LAST.vf,i,j,o,c;
+  // 화면 쪽: 받은 색 배열을 GPU 버퍼에 반영만 한다 (위치·인덱스·법선은 건드리지 않음)
+  function recolor(key){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array;
+    a.set(planetService.getLayer(key).colors);g.needsUpdate=true;
+    if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
+    }
+  // planet 쪽: 현재 화면 상태의 정점 색을 새 배열(WASM 메모리와 무관)로 만든다
+  function computeLayer(key){var rs=LAST.ringStart,T=LAST.T,v=LAST.v,vf=LAST.vf,i,j,o,c;
     // 타일 색만 저장(꼭짓점 색은 여기서 다시 만듦). 새로 빌드하면 LAST 와 함께 버려짐
     if(!key)LAST.colorCache=null;var cache=LAST.colorCache||(LAST.colorCache={}),id=key&&key+'|'+window.__env+'|'+showPent,hit=id&&cache[id];
     var E=window.__hpE,n=v.length,pent=showPent,mode=hit||viewCrust&&!viewBelt?0:viewBelt?1:pent?0:viewPlate?2:viewPlateType?3:0,rv=!hit&&mode===0&&!viewCrust&&!pent?rampView(T):null,w;
@@ -25,10 +31,9 @@
       else if(mode===4)P.set(rv(i),4*i);
       else if(!hit){c=colOf(T,i,v[i],vf[i]);P[3*i]=c[0];P[3*i+1]=c[1];P[3*i+2]=c[2]}}
     // colOf 가 WASM 메모리를 쓸 수 있으므로 결과는 paint 뒤에 새로 읽는다
-    var at=E.paint(mode,n);a.set(new Uint8Array(E.memory.buffer,at,3*(n+rs[n])));
+    var at=E.paint(mode,n),a=new Uint8Array(E.memory.buffer,at,3*(n+rs[n])).slice();
     if(hit)a.set(hit);
     if(hit)for(i=0;i<n;i++)for(j=rs[i];j<rs[i+1];j++){o=(n+j)*3;a[o]=a[i*3];a[o+1]=a[i*3+1];a[o+2]=a[i*3+2]}
     if(id&&!hit)cache[id]=a.slice(0,v.length*3);
-    if(txOn()||smoothView())smoothRing(a,v.length,rs,LAST.tp,LAST.f,T,txOn());g.needsUpdate=true;
-    if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
-    }
+    if(txOn()||smoothView())smoothRing(a,v.length,rs,LAST.tp,LAST.f,T,txOn());
+    return a}

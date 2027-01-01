@@ -1,0 +1,416 @@
+diff --git a/js/app/04-biome-climate.js b/js/app/04-biome-climate.js
+index 5691b48..5b7d1ab 100644
+--- a/js/app/04-biome-climate.js
++++ b/js/app/04-biome-climate.js
+@@ -7,11 +7,11 @@
+   
+   // Each tile receives one direct climate/soil/hydrology classification; no neighbor voting or morphological cleanup.
+   // tile data that no longer changes after generation is kept in the Rust store (slots 28-36); re-sent only for another world
+-  var tileOwner=null,tileAdj=0;
+-  function tileStore(T,v,nb){if(tileOwner===T)return tileAdj;var api=window.__hpRust,n=v.length,v3=new Float64Array(3*n),i;
++  var tileOwner=0,tileAdj=0;
++  function tileStore(T,v,nb){if(tileOwner===T.world.id)return tileAdj;var api=window.__hpRust,n=v.length,v3=new Float64Array(3*n),i;
+     for(i=0;i<n;i++){v3.set(v[i],3*i)}
+     var p=api.hp_alloc_f64(3*n);new Float64Array(api.memory.buffer,p,3*n).set(v3);api.hp_store_set(28,p,3*n);api.hp_free_f64(p,3*n);
+-    tileOwner=T;return tileAdj=api.hp_store_len(8)}
++    tileOwner=T.world.id;return tileAdj=api.hp_store_len(8)}
+   function bioMap(T,v,f,vf){var n=v.length,b=new Int8Array(n).fill(-1),nb=[],i;
+     if(T.nbr)nb=T.nbr;else for(i=0;i<n;i++){var o={};vf[i].forEach(function(q){f[q].forEach(function(j){if(j!==i)o[j]=1})});nb.push(Object.keys(o).map(Number))}
+     T.bnb=nb;if(!T.nbr)T.nbr=nb;T.clm=new Array(n);T.ca=window.__hpOwn(new Float32Array(n));T.cd=window.__hpOwn(new Float32Array(n).fill(9));
+@@ -125,7 +125,7 @@
+     var R=rustF64('hp_report',[land],30,function(f,p,o){f(p[0],n0,o)}),n=R[0]||1,key='p aet pet sw q sf rc mi run wl fl res dS'.split(' '),S={},g=function(k){return Math.round(S[k]/n)};
+     key.forEach(function(k,j){S[k]=R[5+j]});
+     return {p:g('p'),p10:Math.round(R[1]),p50:Math.round(R[2]),p90:Math.round(R[3]),aet:g('aet'),pet:g('pet'),sw:g('sw'),q:g('q'),sf:g('sf'),rc:g('rc'),dS:g('dS'),mi:Math.round(100*S.mi/n),run:(S.run/n).toFixed(1),wl:(S.wl/n).toFixed(2),fl:(S.fl/n).toFixed(2),res:R[4].toFixed(2),mq:Array.from(R.subarray(18,30),function(x){return Math.round(x/n)})}}
+-  function reportHtml(){var r=planetService.getClimateReport();return '<div style="font-size:11px;max-width:300px">전 지구 육지 평균 강수 '+r.p+'mm (p10 '+r.p10+' · p50 '+r.p50+' · p90 '+r.p90+')<br>증발산 실제 '+r.aet+' / 잠재 '+r.pet+'mm<br>토양 저장 '+r.sw+'mm · 저장 변화 '+r.dS+'mm<br>유출 '+r.q+'mm (지표 '+r.sf+') · 지하수 보충 '+r.rc+'mm<br>월별 유출 '+r.mq.join(' ')+'<br>수분충족 '+r.mi+'% · 연속 건기 '+r.run+'개월<br>과습 '+r.wl+' · 범람 '+r.fl+'<br>최대 물수지 잔차 '+r.res+'mm</div>'}
++  function reportHtml(){var r=planetService.getClimateReport(planetService.getWorldId());return '<div style="font-size:11px;max-width:300px">전 지구 육지 평균 강수 '+r.p+'mm (p10 '+r.p10+' · p50 '+r.p50+' · p90 '+r.p90+')<br>증발산 실제 '+r.aet+' / 잠재 '+r.pet+'mm<br>토양 저장 '+r.sw+'mm · 저장 변화 '+r.dS+'mm<br>유출 '+r.q+'mm (지표 '+r.sf+') · 지하수 보충 '+r.rc+'mm<br>월별 유출 '+r.mq.join(' ')+'<br>수분충족 '+r.mi+'% · 연속 건기 '+r.run+'개월<br>과습 '+r.wl+' · 범람 '+r.fl+'<br>최대 물수지 잔차 '+r.res+'mm</div>'}
+   var ENV={mi:['수분충족',0,1,function(c){return c.mi},'부족','충분'],ai:['강수÷증발',0,2,function(c){return c.ai},'건조','습윤'],A:['계절 기온차',0,60,function(c){return 2*c.A},'0°C','60°C'],s:['비 시기',-1,1,function(c){return c.s},'겨울 집중','여름 집중'],dry:['연속 건기',0,12,function(c){return c.run},'0개월','12개월'],fire:['산불',0,1,function(c){return c.fire},'낮음','높음'],res:['물수지 잔차',0,5,function(c){return Math.abs(c.res)},'0mm','5mm'],burn:['화재 이력(100년)',0,12,function(c,T,i){return fireSim(T).cnt[i]},'0회','12회+'],cover:['식생 피복',0,1,function(c,T,i){return fireSim(T).cov[i]},'적음','많음'],gs:['지하수 저장',0,200,function(c){return c.gs},'0mm','200mm'],q:['연 유출',0,800,function(c){return c.q},'0mm','800mm'],fl:['하천 범람',0,1,function(c){return c.fl},'낮음','높음'],fuel:['식생 연료',0,1,function(c){return c.fuel},'적음','많음'],wl:['토양 과습',0,.5,function(c){return c.wl},'낮음','높음'],tx:['토양 입도',0,1,function(c){return c.tx},'모래','점토'],Tc:['최한월',-40,30,function(c){return c.Tc},'-40°C','30°C'],Tw:['최난월',-10,40,function(c){return c.Tw},'-10°C','40°C']},ENVC=[0x2c3e8f,0x2fa4a9,0xe8e27a,0xd9482b];
+   function envCol(env,T,i,p){if(T.kind[i]<2||T.lk[i])return bioCol(T,i,p);var k0=env,wet=k0==='mi'||k0==='ai',c0=climate(T,i,p);if(wet&&c0.pet<150)return hex(0x8c9199);var q=ENV[k0],x=Math.max(0,Math.min(.999,(q[3](climate(T,i,p),T,i)-q[1])/(q[2]-q[1])));if(wet)x=.999-x;return rampTile(T,'env_'+k0,i,function(t){if(T.kind[t]<2||T.lk[t])return 0;var y=Math.max(0,Math.min(.999,(q[3](climate(T,t,T.vv[t]),T,t)-q[1])/(q[2]-q[1])));return (wet?.999-y:y)*3},envPal(k0).map(function(c,j){return [j,hex(c)]}),false)}
+   function envPal(k){return k==='s'?[0x2c6fbf,0xbfd3e0,0xe8d3b0,0xd9682b]:ENVC}
+diff --git a/js/app/05-regions-tectonics.js b/js/app/05-regions-tectonics.js
+index 835709e..feda791 100644
+--- a/js/app/05-regions-tectonics.js
++++ b/js/app/05-regions-tectonics.js
+@@ -18,7 +18,7 @@
+       sp.userData.bw=.32*sc;sp.userData.bh=.072*sc;sp.scale.set(.32*sc,.072*sc,1);sp.position.set(p[0]*1.03,p[1]*1.03,p[2]*1.03);sp.userData.kind=qq[1];seaG.add(sp)});
+     updNames()}
+   
+-  function bioLegend(){var i,o=[],S=planetService.getBiomeStats(),C=S.counts,L=S.total;
++  function bioLegend(){var i,o=[],S=planetService.getBiomeStats(planetService.getWorldId()),C=S.counts,L=S.total;
+     var pc=function(k){return L?C[k]*100/L:0},bar=pc(0)+pc(9)+pc(10),poor=pc(1)+pc(2)+pc(6);for(i=0;i<BIO.length;i++)o.push(i);if(L)o.sort(function(x,y){return C[y]-C[x]});   // biggest first
+     return '<div style="display:flex;flex-wrap:wrap;gap:2px 8px;max-width:330px;font-size:11px;margin-top:4px">'+o.map(function(k){var b=BIO[k];return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;background:#'+('00000'+b[2].toString(16)).slice(-6)+'"></i>'+b[0]+(L?' '+pc(k).toFixed(1)+'%':'')+'</span>'}).join('')+'</div>'
+       +(L?'<div style="font-size:11px;margin-top:4px">불모지(빙원·사막) <b>'+bar.toFixed(0)+'%</b> · 척박지(툰드라·고산·스텝) <b>'+poor.toFixed(0)+'%</b>'+(bar>18?' · 불모지 많음 → 습도↑':bar<8?' · 불모지 적음 → 습도↓':' · 적정')+'</div>':'')}
+@@ -30,7 +30,8 @@
+ 
+ 
+   // ---------- tectonic world: plates grown on a fixed fine grid, everything else is a function of position ----------
+-  var WORLD={seed:null},PLATES=null;
++  // PlateStageCache: 판·저해상도 격자 단계의 캐시. 월드 데이터(WorldSnapshot)가 아님
++  var PlateStageCache={seed:null},PLATES=null;
+   
+   // domain warp: plate borders stop following the reference grid and become organic
+   
+@@ -66,7 +67,7 @@
+   var RF={api:null,W:null,pIn:0,pQ:0,pOut:0};
+   
+   function rfSync(api,W){
+-    if(api!==window.__hpRust||W!==WORLD)throw new Error('rfSync: 판 데이터가 없는 인스턴스');
++    if(api!==window.__hpRust||W!==PlateStageCache)throw new Error('rfSync: 판 데이터가 없는 인스턴스');
+     api.hp_plate_grid_apply();api.hp_fw_from_plates(W.m);
+     api.hp_fw_nplate(W.pa.length);RF.W=W;
+   }
+diff --git a/js/app/09b-generate.js b/js/app/09b-generate.js
+index df67d49..c06fb0b 100644
+--- a/js/app/09b-generate.js
++++ b/js/app/09b-generate.js
+@@ -4,7 +4,7 @@
+     // half-resolution source used by the coarse terrain field, capped at the old
+     // 64 grid so high-output maps do not become more expensive than v0.1.7.
+     var plateF=Math.min(64,terrainCoarseLevel());
+-    var wk=WC.seed+'|'+gkey()+'|plate-grid-'+plateF+'|leaf-merge-plate-velocity-continental-crust-v68-normal-alpha65-bio-sea-muted';MSF=WC.G.mt;if(WORLD.key===wk){refreshFieldLattice(WORLD);return WORLD;}
++    var wk=WC.seed+'|'+gkey()+'|plate-grid-'+plateF+'|leaf-merge-plate-velocity-continental-crust-v68-normal-alpha65-bio-sea-muted';MSF=WC.G.mt;if(PlateStageCache.key===wk){refreshFieldLattice(PlateStageCache);return PlateStageCache;}
+     var top=WORLD_TOPO&&WORLD_TOPO.F===plateF?WORLD_TOPO:(WORLD_TOPO=(function(F){return {F:F,g:ico2(F)}})(plateF)),g0=top.g,rp=g0.v,m=rp.length,i,q;
+     // 인접 그래프·판·지각·응력·격자는 Rust hp_generate_plates 가 한 번에 생성
+     var mtm=CM_T[WC.CRUST_MODE]?WC.CRUST_MODE:1,mtp=Object.assign({},CM_T[mtm]);for(var mtk in mtp){var mdk='m'+mtm+'_'+mtk;if(mdk in WC.DV)mtp[mtk]=WC.DV[mdk]}
+@@ -23,11 +23,11 @@
+       for(i=0;i<k;i++)o.adjacent.push(B[at++]);pa.push(o)}
+     var after=api.hp_rng_swap(0);api.hp_rng_swap(after);PLATES={key:pkey,pa:pa,rng:after};
+     }
+-    WORLD={seed:WC.seed,key:wk,pa:pa,rp:rp,m:m};
++    PlateStageCache={seed:WC.seed,key:wk,pa:pa,rp:rp,m:m};
+     // The coarse lattice is shared by hypsometry calibration and fine terrain generation.
+     // This replaces a second 12,000-point field() sweep with one reusable low-resolution field.
+-    refreshFieldLattice(WORLD);
+-    return WORLD;
++    refreshFieldLattice(PlateStageCache);
++    return PlateStageCache;
+   }
+   function terrain(v,f,cent,vf){
+     var W=world(),n=v.length,K=f.length,i;
+@@ -59,7 +59,7 @@
+       stems=window.__hpRecords(JSON.parse(new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.hp_rg_json(),jlen).slice())).stems);
+       api.hp_rg_split(n,K,glen);
+     })();
+-    WORLD.sea=sea;WORLD.sr=sea;
++    PlateStageCache.sea=sea;PlateStageCache.sr=sea;
+     var depthK=11000/Math.max( WC.C[1643],sea);var t1=sea+HN[0]*(1-sea),t2=sea+HN[1]*(1-sea),t3=sea+HN[2]*(1-sea);
+     // 범람원 계산과 타일 배열 형 변환·묶기는 Rust hp_tile_pack. 묶음을 타일 보관소로 한 번 복사하고 뷰만 만든다
+     var fpl;
+@@ -138,7 +138,8 @@
+     if(CK===ck&&CT)T=CT;else{CT=null;CK=ck;T=CT=terrain(v0,f,G0.cent0,vf)}
+       T.vp=v=window.__hpPts(v);
+     T.vv=v;if(T.bioK!==WC.G.tmp+'|'+WC.G.wet){T.bio=window.__hpOwn(bioMap(T,v,f,vf));T.bioK=WC.G.tmp+'|'+WC.G.wet}
+-    return {f:f,vf:vf,v:v,cent:cent,T:T,topoKey:gk};
++    // WorldRecord: 식별자·생성 설정·스냅샷(T, sea 는 T.world.sea)·기하
++    return {worldId:T.world.id,config:cfg,f:f,vf:vf,v:v,cent:cent,T:T,topoKey:gk};
+   }
+   // 메시 데이터(planet 쪽): 색·텍스처 가중치·강 리본·흐름 화살표를 배열로 만든다. THREE 와 DOM 을 쓰지 않음
+   // 화면 상태는 인자 vs(ViewState)로만 받는다
+@@ -186,7 +187,7 @@
+     var lg=new THREE.BufferGeometry();lg.setAttribute('position',centAttr);lg.setIndex(new THREE.BufferAttribute(D.gridIndex,1));lg.index.onUpload(function(){this.array=null});
+     GL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:level>=48? __C[1895]:level>=32? __C[1896]:level>=16? __C[1897]: __C[1898]}));GL.visible=UI.showGrid;GL.frustumCulled=false;globe.add(GL);
+     hasVec=view==='wind'||view==='cur';
+-    paintLater();LAST={ringStart:ringStart,tp:tp,f:f,T:T,vf:vf,v:v,cent:cent,carve:carve,RT:RT,CSf:D.CS,tw:null};
++    paintLater();LAST={worldId:W.worldId,config:W.config,ringStart:ringStart,tp:tp,f:f,T:T,vf:vf,v:v,cent:cent,carve:carve,RT:RT,CSf:D.CS,tw:null};
+     var bg=new THREE.BufferGeometry();bg.setAttribute('position',centAttr);bg.setIndex(new THREE.BufferAttribute(D.borderIndex,1));bg.index.onUpload(function(){this.array=null});
+     BL=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:(view==='plate'||view==='crust')? __C[1899]: __C[1900]}));BL.visible=UI.showBord||view==='crust';BL.frustumCulled=false;globe.add(BL);
+     var cg2=new THREE.BufferGeometry();cg2.setAttribute('position',centAttr);cg2.setIndex(new THREE.BufferAttribute(D.crustIndex,1));cg2.index.onUpload(function(){this.array=null});
+diff --git a/js/app/09d-planet-service.js b/js/app/09d-planet-service.js
+index 2ca14d0..1c040d8 100644
+--- a/js/app/09d-planet-service.js
++++ b/js/app/09d-planet-service.js
+@@ -2,34 +2,36 @@
+   // 지금은 동기 호출. Worker 로 옮길 때는 서비스 구현만 바꾸는 것이 목표
+   class PlanetService{
+     constructor(wasmBridge){this.wasm=wasmBridge}
+-    getTileInfo(tileId){return this.wasm.getTileInfo(tileId)}
+-    getLayer(vs){return this.wasm.getLayer(vs)}
+-    getWorldSnapshot(){return this.wasm.getWorldSnapshot()}
+-    getBiomeStats(){return this.wasm.getBiomeStats()}
+-    getClimateReport(){return this.wasm.getClimateReport()}
+-    getLandStats(){return this.wasm.getLandStats()}
+-    getDensity(key,range){return this.wasm.getDensity(key,range)}
+-    getMapTiles(vs){return this.wasm.getMapTiles(vs)}
+-    getPlateCounts(){return this.wasm.getPlateCounts()}
+-    pickTile(origin,dir){return this.wasm.pickTile(origin,dir)}
+-    getTileMesh(tileId,lift){return this.wasm.getTileMesh(tileId,lift)}
+-    renderMap(opt){return this.wasm.renderMap(opt)}
+-    getMapRivers(wScale,thin){return this.wasm.getMapRivers(wScale,thin)}
+-    preparePick(){return this.wasm.preparePick()}
++    getTileInfo(worldId,tileId){return this.wasm.getTileInfo(worldId,tileId)}
++    getLayer(worldId,vs){return this.wasm.getLayer(worldId,vs)}
++    getWorldSnapshot(worldId){return this.wasm.getWorldSnapshot(worldId)}
++    getBiomeStats(worldId){return this.wasm.getBiomeStats(worldId)}
++    getClimateReport(worldId){return this.wasm.getClimateReport(worldId)}
++    getLandStats(worldId){return this.wasm.getLandStats(worldId)}
++    getDensity(worldId,key,range){return this.wasm.getDensity(worldId,key,range)}
++    getMapTiles(worldId,vs){return this.wasm.getMapTiles(worldId,vs)}
++    getPlateCounts(worldId){return this.wasm.getPlateCounts(worldId)}
++    pickTile(worldId,origin,dir){return this.wasm.pickTile(worldId,origin,dir)}
++    getTileMesh(worldId,tileId,lift){return this.wasm.getTileMesh(worldId,tileId,lift)}
++    renderMap(worldId,opt){return this.wasm.renderMap(worldId,opt)}
++    getMapRivers(worldId,wScale,thin){return this.wasm.getMapRivers(worldId,wScale,thin)}
++    preparePick(worldId){return this.wasm.preparePick(worldId)}
+     getWorldId(){return this.wasm.getWorldId()}
+-    getNeighbors(tileId){return this.wasm.getNeighbors(tileId)}
++    getNeighbors(worldId,tileId){return this.wasm.getNeighbors(worldId,tileId)}
+     getRampColor(kind,value){return this.wasm.getRampColor(kind,value)}
+   }
++  // 상주 월드는 하나. 다른(이전) worldId 조회는 STALE_WORLD 로 거부
++  function activeWorld(worldId){if(!LAST||LAST.worldId!==worldId){var e=new Error('STALE_WORLD: '+worldId);e.code='STALE_WORLD';throw e}return LAST}
+   // 기존 WASM 조회를 모아 TileInfo(HTML 이 아닌 일반 값)로 돌려준다
+   var planetBridge={
+-    getPlateCounts:function(){var pa=LAST.T.world.plates,land=pa.filter(function(p){return p.c}).length;return {land:land,ocean:pa.length-land}},
++    getPlateCounts:function(worldId){activeWorld(worldId);var pa=LAST.T.world.plates,land=pa.filter(function(p){return p.c}).length;return {land:land,ocean:pa.length-land}},
+     // 바이옴별 타일 수. 월드가 없으면 total 0
+-    getBiomeStats:function(){var b=LAST&&LAST.T&&LAST.T.bio,C=rustF64('hp_bio_count',[b||[]],BIO.length+1,function(f,p,q){f(p[0],b?b.length:0,BIO.length,q)});
++    getBiomeStats:function(worldId){if(LAST||worldId)activeWorld(worldId);var b=LAST&&LAST.T&&LAST.T.bio,C=rustF64('hp_bio_count',[b||[]],BIO.length+1,function(f,p,q){f(p[0],b?b.length:0,BIO.length,q)});
+       return {counts:Array.from(C.subarray(0,BIO.length)),total:C[BIO.length]}},
+-    getClimateReport:function(){return report(LAST.T)},
+-    getLandStats:function(){return LAST&&LAST.T&&LAST.T.vv?landDist(LAST.T):null},
++    getClimateReport:function(worldId){activeWorld(worldId);return report(LAST.T)},
++    getLandStats:function(worldId){if(LAST||worldId)activeWorld(worldId);return LAST&&LAST.T&&LAST.T.vv?landDist(LAST.T):null},
+     // 화면이 읽는 타일 값의 복사본. 월드마다 한 번 만들고 LAST 와 함께 버려짐. 정보창·지도 이름·지도 강이 쓰는 필드만 담음
+-    getWorldSnapshot:function(){if(LAST.snapshot)return LAST.snapshot;
++    getWorldSnapshot:function(worldId){activeWorld(worldId);if(LAST.snapshot)return LAST.snapshot;
+       var T=LAST.T,s={world:{id:T.world.id,sea:T.world.sea,depthK:T.world.depthK},pent:Uint8Array.from(LAST.vf,function(f){return f.length===5?1:0}),
+         plates:T.world.plates.map(function(p){return {c:!!p.c}}),
+         sinfo:(T.sinfo||[]).map(function(q){return {name:q.name,cls:q.cls,wshare:q.wshare,center:q.center,pos:LAST.v[q.center].slice()}}),
+@@ -38,16 +40,16 @@
+       'kind lk ck vo vs dl bio ln ht pl cr tr sst sr sd q0'.split(' ').forEach(function(k){if(T[k])s[k]=T[k].slice()});
+       return LAST.snapshot=s},
+     // 색 전용 갱신용. vs 는 ViewState
+-    getLayer:function(vs){return {view:vs.view,colors:computeLayer(vs,LAST.T)}},
++    getLayer:function(worldId,vs){activeWorld(worldId);return {view:vs.view,colors:computeLayer(vs,LAST.T)}},
+     // 분포 그래프의 수치(곡선·중앙값·평균). 그릴 값이 없으면 null. range={lo,hi,sqrt}
+-    getDensity:function(key,range){var T=LAST&&LAST.T;if(!T||!T.vv)return null;if(key==='ss'&&!T.sst)return null;
+-      T.kd=T.kd||{};var ck=key+'|'+WC.G.wet+'|'+WC.G.tmp;return T.kd[ck]||(T.kd[ck]=densityStats(T,key,range))},
++    getDensity:function(worldId,key,range){if(LAST||worldId)activeWorld(worldId);var T=LAST&&LAST.T;if(!T||!T.vv)return null;if(key==='ss'&&!T.sst)return null;
++      T.kd=T.kd||{};var ck=key+'|'+LAST.config.G.wet+'|'+LAST.config.G.tmp;return T.kd[ck]||(T.kd[ck]=densityStats(T,key,range))},
+     // 지도 한 장에 필요한 타일 값. 색은 vs 를 따르므로 그릴 때마다 새로 만듦
+-    getMapTiles:function(vs){var T=LAST.T,v=LAST.v,vf=LAST.vf,n=v.length,i,col=new Float64Array(3*n),lk=new Float64Array(n),off=[0],adj=[];
++    getMapTiles:function(worldId,vs){activeWorld(worldId);var T=LAST.T,v=LAST.v,vf=LAST.vf,n=v.length,i,col=new Float64Array(3*n),lk=new Float64Array(n),off=[0],adj=[];
+       for(i=0;i<n;i++){var c=colOf(vs,T,i,v[i],vf[i]);col[3*i]=c[0];col[3*i+1]=c[1];col[3*i+2]=c[2];lk[i]=T.lk[i]?1:0;adj.push.apply(adj,T.bnb[i]);off.push(adj.length)}
+       return {col:col,kind:T.kind.slice(),lk:lk,ht:T.ht.slice(),off:off,adj:adj}},
+     // 광선(globe 좌표)이 닿는 타일. 구에 먼저 맞춘 뒤 실제 지형 삼각형으로 다시 고름. 없으면 -1
+-    pickTile:function(o,d){this.preparePick();
++    pickTile:function(worldId,o,d){activeWorld(worldId);this.preparePick(worldId);
+       var x=window.__hpRust,RT=LAST.RT,b=o[0]*d[0]+o[1]*d[1]+o[2]*d[2],oo=o[0]*o[0]+o[1]*o[1]+o[2]*o[2],r2= __C[1963],best=-1,it;
+       // 구에 맞춘 타일의 높이로 반지름을 고쳐 다시 맞춤 (확대한 산에서 중요)
+       for(it=0;it<3;it++){var ds=b*b-oo+r2;if(ds<0)break;var t=-b-Math.sqrt(ds),px=o[0]+d[0]*t,py=o[1]+d[1]*t,pz=o[2]+d[2]*t,len=Math.hypot(px,py,pz);
+@@ -55,40 +57,40 @@
+         if(!RT)break;var rr=RT[best]*RT[best];if(Math.abs(rr-r2)< __C[1964])break;r2=rr}
+       if(best<0||!LAST.CSf)return best;
+       var seen={},q=[best],cand=[best],h,hit=-1,bt= __C[1966],E=window.__hpE,self=this;seen[best]=1;
+-      for(h=0;h<2;h++){var nq=[];q.forEach(function(a){self.getNeighbors(a).forEach(function(y){if(!seen[y]){seen[y]=1;nq.push(y);cand.push(y)}})});q=nq}
+-      cand.forEach(function(id){var m=LAST.tp[id].length,mesh=self.getTileMesh(id,0),B=new Float64Array(E.memory.buffer,E.buf(),256),th;
++      for(h=0;h<2;h++){var nq=[];q.forEach(function(a){self.getNeighbors(worldId,a).forEach(function(y){if(!seen[y]){seen[y]=1;nq.push(y);cand.push(y)}})});q=nq}
++      cand.forEach(function(id){var m=LAST.tp[id].length,mesh=self.getTileMesh(worldId,id,0),B=new Float64Array(E.memory.buffer,E.buf(),256),th;
+         B.set(o.concat(d,mesh.center,mesh.ring));th=E.ray_fan(m,__C[1965],bt);if(th<bt){bt=th;hit=id}});
+       return hit>=0?hit:best},
+     // 타일 하나의 중심과 둘레 꼭짓점(지형 높이 반영). lift 는 표면 위로 띄우는 양
+-    getTileMesh:function(i,lift){var L=LAST,tp=L.tp[i],ring=[],k,r,d;if(lift===undefined)lift=.0005;
++    getTileMesh:function(worldId,i,lift){activeWorld(worldId);var L=LAST,tp=L.tp[i],ring=[],k,r,d;if(lift===undefined)lift=.0005;
+       for(k=0;k<tp.length;k++){d=tp[k];r=(L.CSf?L.CSf(d.id):1)+lift;ring.push(d[0]*r,d[1]*r,d[2]*r)}
+       var rc=(L.RT?L.RT[i]:1)+lift,p=L.v[i];return {center:[p[0]*rc,p[1]*rc,p[2]*rc],ring:ring}},
+     // 지도 한 장의 픽셀(RGBA 복사본). opt={width,height,equirect,shade,view(ViewState)}
+-    renderMap:function(opt){var api=window.__hpRust,v=LAST.v,n=v.length,W=opt.width,H=opt.height,v3=new Float64Array(3*n),i,m=this.getMapTiles(opt.view);
++    renderMap:function(worldId,opt){activeWorld(worldId);var api=window.__hpRust,v=LAST.v,n=v.length,W=opt.width,H=opt.height,v3=new Float64Array(3*n),i,m=this.getMapTiles(worldId,opt.view);
+       if(!api||!api.hp_map_image)throw new Error('hp_map_image: Rust 커널을 쓸 수 없음');
+       for(i=0;i<n;i++)v3.set(v[i],3*i);
+       var ins=[v3,m.col,m.kind,m.lk,m.ht,m.off,m.adj,__C.slice(1979,2005)],ps=ins.map(function(a){return api.hp_alloc_f64(a.length||1)}),po=api.hp_alloc_u8(4*W*H);
+       ins.forEach(function(a,k){new Float64Array(api.memory.buffer,ps[k],a.length).set(a)});
+-      api.hp_map_image.apply(null,ps.concat([opt.shade?1:0,opt.equirect?1:0,W,H,WC.seed>>>0,m.adj.length,n,po]));
++      api.hp_map_image.apply(null,ps.concat([opt.shade?1:0,opt.equirect?1:0,W,H,LAST.config.seed>>>0,m.adj.length,n,po]));
+       var rgba=new Uint8ClampedArray(api.memory.buffer,po,4*W*H).slice();
+       ins.forEach(function(a,k){api.hp_free_f64(ps[k],a.length||1)});api.hp_free_u8(po,4*W*H);
+       return rgba},
+     // 지도에 그릴 강 곡선. points 는 [경도,위도,굵기] 반복, lengths 는 강별 점 수. 강이 없으면 null
+-    getMapRivers:function(wScale,thin){var S=this.getWorldSnapshot(),cent=LAST.cent,chains=S.rivers.filter(function(c){return c.p.length>=2}),start=[0],ids=[],acc=[],sz=[],q=0,i,n=cent.length,c3=new Float64Array(3*n);
++    getMapRivers:function(worldId,wScale,thin){activeWorld(worldId);var S=this.getWorldSnapshot(worldId),cent=LAST.cent,chains=S.rivers.filter(function(c){return c.p.length>=2}),start=[0],ids=[],acc=[],sz=[],q=0,i,n=cent.length,c3=new Float64Array(3*n);
+       if(!chains.length)return null;
+       chains.forEach(function(c){for(var j=0;j<c.p.length;j++){ids.push(c.p[j]);acc.push(c.a[j]);sz.push(c.s[j])}start.push(ids.length);q+=(c.p.length-1)*5+1});
+       for(i=0;i<n;i++)c3.set(cent[i],3*i);
+-      var R=rustF64('hp_map_rivers',[c3,start,ids,acc,sz],3*q,function(fn,p,o){fn.apply(null,p.concat([S.riverT,WC.level,thin?0:1,wScale,WC.seed>>>0,n,chains.length,ids.length,q,o]))});
++      var R=rustF64('hp_map_rivers',[c3,start,ids,acc,sz],3*q,function(fn,p,o){fn.apply(null,p.concat([S.riverT,LAST.config.level,thin?0:1,wScale,LAST.config.seed>>>0,n,chains.length,ids.length,q,o]))});
+       return {points:R,lengths:chains.map(function(c){return (c.p.length-1)*5+1})}},
+     // 타일 선택용 데이터를 WASM 에 올림 (월드마다 한 번)
+-    preparePick:function(){var x=window.__hpRust,v=LAST.v;if(x.pickV===v)return;
+-      tileStore(LAST.T,v,LAST.T.bnb);x.hp_pick_set(x.hp_store_ptr(28),x.hp_store_ptr(7),x.hp_store_ptr(8),v.length,x.hp_store_len(8));x.pickV=v},
++    preparePick:function(worldId){activeWorld(worldId);var x=window.__hpRust,v=LAST.v;if(x.pickV===v&&x.pickId===LAST.worldId)return;
++      tileStore(LAST.T,v,LAST.T.bnb);x.hp_pick_set(x.hp_store_ptr(28),x.hp_store_ptr(7),x.hp_store_ptr(8),v.length,x.hp_store_len(8));x.pickV=v;x.pickId=LAST.worldId},
+     // 범례의 색 눈금 한 점. kind='tempColOf'|'humColOf'|'rainCol'
+     getRampColor:function(kind,x){return {tempColOf:tempColOf,humColOf:humColOf,rainCol:rainCol}[kind](x)},
+     // 현재 표시 중인 월드 데이터의 식별자. 같은 데이터를 다시 그리면 그대로, 새로 생성하면 바뀜. 없으면 0
+-    getWorldId:function(){return LAST?LAST.T.world.id:0},
+-    getNeighbors:function(i){return Array.from(LAST.T.bnb[i])},
+-    getTileInfo:function(i){var T=LAST.T,p=LAST.v[i],land=T.kind[i]>1&&!T.lk[i];
++    getWorldId:function(){return LAST?LAST.worldId:0},
++    getNeighbors:function(worldId,i){activeWorld(worldId);return Array.from(LAST.T.bnb[i])},
++    getTileInfo:function(worldId,i){activeWorld(worldId);var T=LAST.T,p=LAST.v[i],land=T.kind[i]>1&&!T.lk[i];
+       var c=T.clm&&T.clm[i];
+       return {tileId:i,
+         glacier:glacSea(T,i,p),
+diff --git a/js/app/10-textures-plots.js b/js/app/10-textures-plots.js
+index 8b71016..bc9152f 100644
+--- a/js/app/10-textures-plots.js
++++ b/js/app/10-textures-plots.js
+@@ -36,7 +36,7 @@
+   function kdeVals(T,pred,fn){var a=[],i,n=T.vv.length,x;for(i=0;i<n;i++)if(pred(i)){x=fn(i);if(isFinite(x))a.push(x)}return a}
+   function kdeFmt(x){var a=Math.abs(x);return a>=1000?Math.round(x).toLocaleString('ko-KR'):a>=100?Math.round(x)+'':a>=10?x.toFixed(1):x.toFixed(2)}
+   function kdePlot(key,title,unit,sets,o){o=o||{};
+-    var D=planetService.getDensity(key,{lo:o.lo,hi:o.hi,sqrt:o.f===Math.sqrt});if(!D)return '';
++    var D=planetService.getDensity(planetService.getWorldId(),key,{lo:o.lo,hi:o.hi,sqrt:o.f===Math.sqrt});if(!D)return '';
+     var f=o.f||function(x){return x},fi=o.fi||function(x){return x},B=160,W=300,H=64,i,lo=D.lo,hi=D.hi,bw=D.bw,ym=D.ym;
+     sets=D.sets.map(function(s){return {n:sets[s.k].n,c:sets[s.k].c,d:s.d,med:s.med,mean:s.mean}});
+     var X=function(t){return 4+(t-lo)/(hi-lo)*(W-8)},g='<svg viewBox="0 0 '+W+' '+(H+14)+'" width="100%" style="max-width:330px;display:block;margin-top:3px">';
+@@ -64,7 +64,7 @@
+       all.n+=sum;c.forEach(function(x,k){all.c[k]+=x});
+       if(sum>=300)lands.push({id:id2,name:T.linfo&&T.linfo[id2]?T.linfo[id2].name:'작은 섬',n:sum,c:c})}
+     return {all:all,lands:lands.sort(function(a,b){return b.n-a.n})}}
+-  function denLand(){var D=planetService.getLandStats();if(!D)return '';window.__hpLD=D;
++  function denLand(){var D=planetService.getLandStats(planetService.getWorldId());if(!D)return '';window.__hpLD=D;
+     function row(name,r){return '<tr><td style="text-align:left">'+name+'</td><td>'+r.n+'</td>'+r.c.map(function(c){return '<td>'+(r.n?Math.round(c*100/r.n):0)+'</td>'}).join('')+'</tr>'}
+     return '<div style="font-size:11px;margin-top:6px;max-height:190px;overflow:auto"><b>대륙별 지형 분포 (%)</b><table style="border-collapse:collapse;text-align:right;width:100%"><tr><th>대륙</th><th>타일</th>'+
+       LC5.map(function(q){return '<th style="color:'+q[2]+'">'+q[0]+'</th>'}).join('')+'</tr>'+row('전체',D.all)+
+@@ -82,7 +82,7 @@
+     +kdePlot('bm','수분충족률 (실제/잠재 증발산)','%',L1,{lo:0,hi:100,mark:[[42,'숲 한계']]})}
+   function setInfo(){
+     if(RM)RM.visible=!!(LAST&&LAST.carve)&&UI.view!=='bio';if(BRL)BRL.visible=UI.view==='bio'&&riverVisible();if(AM)AM.visible=UI.showFlow&&riverVisible()&&UI.view!=='bio';
+-    document.getElementById('info').style.display=UI.showInfo?'':'none';if(mapOpen)drawMap();var tx=(UI.view==='plateType'?'<span style="color:#d6a84b">■ 대륙판</span> · <span style="color:#55a9df">■ 해양판</span> · 대륙판 '+planetService.getPlateCounts().land+'개 / 해양판 '+planetService.getPlateCounts().ocean+'개 · 타일을 누르면 판 번호와 종류를 확인할 수 있어요':(UI.view==='crust'?'<span style="color:#ffe28a">■ 지각 핵</span> · 색상별 = 핵에서 확장된 선택 지각 셀 · 파랑 = 해양판':''))+(UI.view==='wind'?'줄무늬: 바람 흐름 · 주황은 동쪽으로, 하늘색은 서쪽으로 · 밝을수록 강해요':'')+(UI.view==='temp'?tempLegend():'')+(UI.view==='wet'?humLegend():'')+(UI.view==='rain'?rainLegend():'')+(UI.view==='bio'&&UI.env?envLegend():UI.view==='bio'?(function(h){return h?'<details style="pointer-events:auto"'+(window.__f_bl?' open':'')+' ontoggle="window.__f_bl=this.open"><summary style="cursor:pointer">바이옴 비율</summary>'+h+'</details>':''})(LAST.biomeLegendHtml||(LAST.biomeLegendHtml=bioLegend())):'')+(UI.view==='cur'?'줄무늬: 해류 흐름 · 주황은 난류(극 쪽), 파랑은 한류(적도 쪽) · 밝을수록 강해요':'');tx+=KD(function(){return (function(h){return h?'<details style="pointer-events:auto"'+(window.__f_dn?' open':'')+' ontoggle="window.__f_dn=this.open"><summary style="cursor:pointer">📈 분포 그래프</summary>'+h+'</details>':''})((UI.view==='heat'?denLand()+denHeat():'')+(UI.view==='stress'?denStress():'')+(UI.view==='wind'?denWind():'')+(UI.view==='cur'?denCur():'')+(UI.view==='wet'?denWet():'')+(UI.view==='rain'?denRain():'')+(UI.view==='bio'&&!UI.env?(LAST.densityHtml||(LAST.densityHtml=denBio())):''))});info.innerHTML=tx||'<span class="mini">지형 생성 · 맵 #'+seed+' · '+(10*level*level+2).toLocaleString('ko-KR')+'개</span>';}
++    document.getElementById('info').style.display=UI.showInfo?'':'none';if(mapOpen)drawMap();var tx=(UI.view==='plateType'?'<span style="color:#d6a84b">■ 대륙판</span> · <span style="color:#55a9df">■ 해양판</span> · 대륙판 '+planetService.getPlateCounts(planetService.getWorldId()).land+'개 / 해양판 '+planetService.getPlateCounts(planetService.getWorldId()).ocean+'개 · 타일을 누르면 판 번호와 종류를 확인할 수 있어요':(UI.view==='crust'?'<span style="color:#ffe28a">■ 지각 핵</span> · 색상별 = 핵에서 확장된 선택 지각 셀 · 파랑 = 해양판':''))+(UI.view==='wind'?'줄무늬: 바람 흐름 · 주황은 동쪽으로, 하늘색은 서쪽으로 · 밝을수록 강해요':'')+(UI.view==='temp'?tempLegend():'')+(UI.view==='wet'?humLegend():'')+(UI.view==='rain'?rainLegend():'')+(UI.view==='bio'&&UI.env?envLegend():UI.view==='bio'?(function(h){return h?'<details style="pointer-events:auto"'+(window.__f_bl?' open':'')+' ontoggle="window.__f_bl=this.open"><summary style="cursor:pointer">바이옴 비율</summary>'+h+'</details>':''})(LAST.biomeLegendHtml||(LAST.biomeLegendHtml=bioLegend())):'')+(UI.view==='cur'?'줄무늬: 해류 흐름 · 주황은 난류(극 쪽), 파랑은 한류(적도 쪽) · 밝을수록 강해요':'');tx+=KD(function(){return (function(h){return h?'<details style="pointer-events:auto"'+(window.__f_dn?' open':'')+' ontoggle="window.__f_dn=this.open"><summary style="cursor:pointer">📈 분포 그래프</summary>'+h+'</details>':''})((UI.view==='heat'?denLand()+denHeat():'')+(UI.view==='stress'?denStress():'')+(UI.view==='wind'?denWind():'')+(UI.view==='cur'?denCur():'')+(UI.view==='wet'?denWet():'')+(UI.view==='rain'?denRain():'')+(UI.view==='bio'&&!UI.env?(LAST.densityHtml||(LAST.densityHtml=denBio())):''))});info.innerHTML=tx||'<span class="mini">지형 생성 · 맵 #'+seed+' · '+(10*level*level+2).toLocaleString('ko-KR')+'개</span>';}
+   // rivers / grid / borders fade in after the ripple instead of popping up
+   var fadeToken=0;
+   function fadeIn(){var token=++fadeToken,ms=[];globe.children.forEach(function(o,k){if(k>0&&o.material){ms.push([o.material,o.material.opacity,o.material.transparent]);o.material.transparent=true;o.material.opacity=0}});
+diff --git a/js/app/10b-paint.js b/js/app/10b-paint.js
+index 64998ee..7f0f3d2 100644
+--- a/js/app/10b-paint.js
++++ b/js/app/10b-paint.js
+@@ -13,7 +13,7 @@
+   }
+   // 화면 쪽: 받은 색 배열을 GPU 버퍼에 반영만 한다 (위치·인덱스·법선은 건드리지 않음)
+   function recolor(){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array;
+-    a.set(planetService.getLayer(makeViewState()).colors);g.needsUpdate=true;
++    a.set(planetService.getLayer(planetService.getWorldId(),makeViewState()).colors);g.needsUpdate=true;
+     if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
+     }
+   // planet 쪽: vs 화면의 정점 색을 새 배열(WASM 메모리와 무관)로 만든다
+diff --git a/js/app/11-input-picking.js b/js/app/11-input-picking.js
+index 5a7eb21..ec082de 100644
+--- a/js/app/11-input-picking.js
++++ b/js/app/11-input-picking.js
+@@ -35,16 +35,16 @@
+   // ---------- tile picking: 광선을 globe 좌표로 바꾸는 일만 화면에서 하고, 고르기는 PlanetService 가 한다 ----------
+   function eBuf(){var e=window.__hpE;return new Float64Array(e.memory.buffer,e.buf(),256)}
+   function rayTile(ry){if(!LAST)return -1;globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv);
+-    return planetService.pickTile([o.x,o.y,o.z],[d.x,d.y,d.z])}
++    return planetService.pickTile(planetService.getWorldId(),[o.x,o.y,o.z],[d.x,d.y,d.z])}
+   function dropSel(){if(hl){globe.remove(hl);hl.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hl=null}}
+   // yellow fan + outline lifted a hair above the very same triangles the terrain is made of
+-  function selMesh(i){var M=planetService.getTileMesh(i),pts=M.ring,m=pts.length/3,fill,p=M.center;
++  function selMesh(i){var M=planetService.getTileMesh(planetService.getWorldId(),i),pts=M.ring,m=pts.length/3,fill,p=M.center;
+     var B=eBuf();B.set(p.concat(pts));window.__hpE.sel_fan(m);fill=B.slice(128,128+9*m);
+     var g1=new THREE.BufferGeometry(),g2=new THREE.BufferGeometry(),grp=new THREE.Group();
+     g1.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g2.setAttribute('position',new THREE.Float32BufferAttribute(fill,3));
+     grp.add(new THREE.Mesh(g2,new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));
+     grp.add(new THREE.LineLoop(g1,new THREE.LineBasicMaterial({color:0xffd23f})));return grp}
+-  function pick(i){selI=i;var T=planetService.getWorldSnapshot(),q=planetService.getTileInfo(i);
++  function pick(i){selI=i;var T=planetService.getWorldSnapshot(planetService.getWorldId()),q=planetService.getTileInfo(planetService.getWorldId(),i);
+     collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[lc5(T,i)][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((T.world.sea-T.ht[i])*T.world.depthK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-T.world.sea- __C[1967])/(1-T.world.sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(T.pent[i]?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(T.plates[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(UI.view==='cur'&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(UI.view==='temp'?'<br>'+tempInfo(T,i,q.temperature):UI.view==='wet'?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):UI.view==='rain'?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
+     dropSel();
+     hl=selMesh(i);globe.add(hl)}
+diff --git a/js/app/12-flatmap.js b/js/app/12-flatmap.js
+index 7b8342d..2441693 100644
+--- a/js/app/12-flatmap.js
++++ b/js/app/12-flatmap.js
+@@ -12,14 +12,14 @@
+   // disappears), colours blended softly inside a land mass or inside the sea, hard at the shore. Land gets a soft relief shading.
+   // river curves for the painted globe and the flat map: points from Rust, strokes on the canvas
+   function strokeMapRivers(g,wScale,project){
+-    var M=planetService.getMapRivers(wScale,UI.view==='bio'),at=0;
++    var M=planetService.getMapRivers(planetService.getWorldId(),wScale,UI.view==='bio'),at=0;
+     if(!M)return;var R=M.points;
+     M.lengths.forEach(function(end){var k,prevLon=null,prevXY=null;
+       for(k=0;k<end;k++,at+=3){var lo=R[at],xy=project(lo,R[at+1]);
+         if(prevXY&&Math.abs(lo-prevLon)<Math.PI){g.lineWidth=R[at+2];g.beginPath();g.moveTo(prevXY[0],prevXY[1]);g.lineTo(xy[0],xy[1]);g.stroke()}
+         prevLon=lo;prevXY=xy}})}
+   function mapImage(RS,eq){
+-    var W=eq?eq:Math.round(mW*RS),Hh=eq?eq/2:Math.round(mH*RS),vs=makeViewState(),rgba=planetService.renderMap({width:W,height:Hh,equirect:!!eq,shade:mapShadeOn(vs),view:vs});
++    var W=eq?eq:Math.round(mW*RS),Hh=eq?eq/2:Math.round(mH*RS),vs=makeViewState(),rgba=planetService.renderMap(planetService.getWorldId(),{width:W,height:Hh,equirect:!!eq,shade:mapShadeOn(vs),view:vs});
+     var cv=document.createElement('canvas');cv.width=W;cv.height=Hh;var oc=cv.getContext('2d'),img=oc.createImageData(W,Hh);
+     img.data.set(rgba);oc.putImageData(img,0,0);
+     return cv}
+@@ -28,7 +28,7 @@
+     if(paintMesh){globe.remove(paintMesh);paintMesh.material.map.dispose();paintMesh.material.dispose();paintMesh.geometry.dispose();paintMesh=null}
+     globe.children.forEach(function(o){if(o.userData.paintHid){o.visible=true;o.userData.paintHid=false}});
+     if(!paintOn)return;
+-    var S=planetService.getWorldSnapshot(),W=2048,PI=Math.PI,cv=mapImage(1,W),g=cv.getContext('2d');
++    var S=planetService.getWorldSnapshot(planetService.getWorldId()),W=2048,PI=Math.PI,cv=mapImage(1,W),g=cv.getContext('2d');
+     if(riverVisible()&&S.rivers.length){g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgb(36,86,132)';g.globalAlpha=.88;
+       strokeMapRivers(g,W/1400,function(lo,la){return [(lo+PI)/(2*PI)*W,(.5-la/PI)*W/2]});
+       g.globalAlpha=1}
+@@ -38,7 +38,7 @@
+   function paintLater(){if(paintOn)setTimeout(paintSync,30)}
+   document.getElementById('paint').addEventListener('click',function(){paintOn=!paintOn;this.classList.toggle('on',paintOn);paintSync()});
+   function drawMap(){if(!mapOpen||!LAST||animating)return;
+-    placeMap();var ctx=mapC.getContext('2d'),S=planetService.getWorldSnapshot(),PI=Math.PI,k;
++    placeMap();var ctx=mapC.getContext('2d'),S=planetService.getWorldSnapshot(planetService.getWorldId()),PI=Math.PI,k;
+     ctx.setTransform(mD,0,0,mD,0,0);ctx.clearRect(0,0,mW,mH);
+     ctx.save();ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2,mH/2,0,0,2*PI);ctx.clip();
+     ctx.fillStyle='#0a1218';ctx.fillRect(0,0,mW,mH);
+diff --git a/tools/check-colors.js b/tools/check-colors.js
+index 9c5148f..3fb30b9 100644
+--- a/tools/check-colors.js
++++ b/tools/check-colors.js
+@@ -74,7 +74,7 @@ if(!child){
+       go('강끔1:기온','temp');go('강끔2:수증기','wet');go('강끔3:강수','rain');go('강끔4:기본','terr');
+     }else{go(VIEWS[v]+':첫방문',v);go('기본:'+VIEWS[v]+'후',"terr");go(VIEWS[v]+':재방문',v)}
+     if(v==='chain'){   // getLayer() 반환 배열이 자기 버퍼를 가지며 화면 버퍼와 분리돼 있는지
+-      const l=ev("planetService.getLayer(makeViewState())").colors,gpu=c.__rsGeo.c,live=ev('globe.children[0].geometry.attributes.color.array');
++      const l=ev("planetService.getLayer(planetService.getWorldId(),makeViewState())").colors,gpu=c.__rsGeo.c,live=ev('globe.children[0].geometry.attributes.color.array');
+       if(l.byteOffset||l.byteLength!==l.buffer.byteLength||l.buffer===live.buffer||l.buffer===gpu.buffer||sha(l)!==sha(gpu))throw new Error('getLayer 배열 검사 실패');
+     }
+     const S=c.__hpStat,T=ev('LAST.T');
+diff --git a/tools/check-config.js b/tools/check-config.js
+index b89a160..afca0d5 100644
+--- a/tools/check-config.js
++++ b/tools/check-config.js
+@@ -4,11 +4,17 @@ process.env.HP_HASH=process.env.HP_HASH||'#s=1&l=48';
+ process.argv=[process.argv[0],path.join(__dirname,'gen-node.js'),root];
+ const c=require('./gen-node.js');process.removeAllListeners('exit');
+ setTimeout(()=>{
+-  const q="JSON.stringify([0,7,99,500,1234].map(function(i){return planetService.getTileInfo(i)}))";
++  const q="JSON.stringify([0,7,99,500,1234].map(function(i){return planetService.getTileInfo(planetService.getWorldId(),i)}))";
+   const a=c.__ev(q);c.__ev("G.tmp+=8;G.wet*=1.5;G.sea=.75;seed+=1;level=96;DV.lapse+=2;DV.tundra+=3;DV.landMM+=200;__C[96]+=.05;__C[142]+=1");
+   let ok=c.__ev(q)===a;
+   // worldId: 같은 월드 데이터를 다시 그리면 유지, 새로 생성하면 바뀜. sea 전역은 없어야 함
+   const id=()=>c.__ev('planetService.getWorldId()'),run=s=>{c.__ev(s+';buildNow()')};
+   c.__ev("G.tmp-=8;G.wet/=1.5;G.sea=.7;seed-=1;level=48;DV.lapse-=2;DV.tundra-=3;DV.landMM-=200;__C[96]-=.05;__C[142]-=1");
+   run('0');const i0=id();run('UI.relief=false');const i1=id();run('seed+=1');const i2=id();
+-  ok=ok&&i0>0&&i1===i0&&i2!==i0&&c.__ev('typeof sea+typeof DEPTHK')==='undefinedundefined';console.log(ok?'PASS config':'FAIL config');process.exit(ok?0:1)},500);
++  ok=ok&&i0>0&&i1===i0&&i2!==i0&&c.__ev('typeof sea+typeof DEPTHK')==='undefinedundefined';
++  // 이전 worldId 로는 모든 월드 조회가 STALE_WORLD, 현재 ID 는 정상
++  const calls={getTileInfo:'0',getLayer:'makeViewState()',getWorldSnapshot:'',getBiomeStats:'',getClimateReport:'',getLandStats:'',getDensity:"'hh',{}",getMapTiles:'makeViewState()',getPlateCounts:'',pickTile:'[0,0,3],[0,0,-1]',getTileMesh:'0',renderMap:'{}',getMapRivers:'1,false',preparePick:'',getNeighbors:'0'};
++  const code=(n,w)=>c.__ev('(function(){try{planetService.'+n+'('+w+(calls[n]?','+calls[n]:'')+');return "OK"}catch(e){return e.code||String(e)}})()');
++  const missed=Object.keys(calls).filter(n=>code(n,i0)!=='STALE_WORLD');
++  if(missed.length){console.log('STALE_WORLD 아님:',missed.join(' '));ok=false}
++  ok=ok&&code('getTileInfo',i2)==='OK'&&code('getNeighbors',i2)==='OK';console.log(ok?'PASS config':'FAIL config');process.exit(ok?0:1)},500);
+diff --git a/tools/check-tileinfo.js b/tools/check-tileinfo.js
+index dd8ff94..895418e 100644
+--- a/tools/check-tileinfo.js
++++ b/tools/check-tileinfo.js
+@@ -33,13 +33,13 @@ process.once('beforeExit',()=>{
+ 
+   const held=[],bad=[];
+   for(const i of set){
+-    const info=ev('planetService.getTileInfo('+i+')');
++    const info=ev('planetService.getTileInfo(planetService.getWorldId(),'+i+')');
+     views(info,'tile '+i,bad);
+     held.push([i,info,snap(info),snap(structuredClone(info))]);
+   }
+   const changed=held.filter(([,info,s,cl])=>snap(info)!==s||cl!==s).map(h=>h[0]);
+ 
+-  const w=ev('planetService.getWorldSnapshot()');views(w,'snapshot',bad);structuredClone(w);
++  const w=ev('planetService.getWorldSnapshot(planetService.getWorldId())');views(w,'snapshot',bad);structuredClone(w);
+   console.log('tileinfo',got);
+   console.log('독립성 검사: 타일',held.length,'· 뷰 참조',bad.length,'· 값 변화',changed.length);
+   if(bad.length||changed.length){console.error(bad.slice(0,5),changed.slice(0,5));process.exitCode=1}

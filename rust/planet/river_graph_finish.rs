@@ -115,7 +115,6 @@ pub(crate) unsafe extern "C" fn hp_river_graph(f:*const f64,v:*const f64,off:*co
     let o=&mut *std::ptr::addr_of_mut!(RG_OUT);o.clear();o.extend_from_slice(&so);o.extend_from_slice(bsn);o.extend_from_slice(ord);o.extend_from_slice(&up);o.extend_from_slice(&ca);o.extend_from_slice(&tr);o.push(hr/hc);
     let l=j.len();*std::ptr::addr_of_mut!(RG_JSON)=j;l
 }
-#[no_mangle] pub unsafe extern "C" fn hp_rg_ptr()->*const f64{(*std::ptr::addr_of!(RG_OUT)).as_ptr()}
 #[no_mangle] pub unsafe extern "C" fn hp_rg_json()->*const u8{(*std::ptr::addr_of!(RG_JSON)).as_ptr()}
 
 // ===== 강 단계 지휘부: 삼각주 → 분류 → 호수 → 끊긴 강 → 정리 → 습기 → 강 그래프. 데이터는 Rust 안에서만 오간다 =====
@@ -560,6 +559,16 @@ pub(crate) fn view_ss(a:f64,b:f64,x:f64)->f64{let t=((x-a)/(b-a)).clamp(0.0,1.0)
  let big=view_ss(1.0,40.0,p[4]);let damp=0.85-0.45*big;let lag=1.0+1.5*big;let mut ev=0.0;
  for k in 0..12{let w=(p[0]+p[1]*damp*p[3]*((k as f64-6.0-lag)/12.0*6.2832).cos()).max(0.0);o[k]=w;ev+=p[5]*w*(1.0+p[6]*p[2]);}
  o[12]=ev;}
+// 호수 정보: 이어진 호수 칸을 세고 월별 수온까지 계산
+// p: [t,A,sun,남북, 가중치 상수 2개] · off/adj: 이웃 · out: 수온 12, 증발, 칸 수, 식생 등급(0~3)
+#[no_mangle] pub unsafe extern "C" fn hp_lake_info(p:*const f64,off:*const f64,adj:*const f64,m_adj:usize,lk:*const f64,n:usize,i:usize,out:*mut f64){
+ let p=std::slice::from_raw_parts(p,6);let off=std::slice::from_raw_parts(off,n+1);let adj=std::slice::from_raw_parts(adj,m_adj);
+ let lk=std::slice::from_raw_parts(lk,n);let o=std::slice::from_raw_parts_mut(out,15);
+ let mut seen=vec![false;n];let mut q=vec![i];seen[i]=true;let mut h=0;
+ while h<q.len(){let x=q[h];h+=1;for &y in &adj[off[x] as usize..off[x+1] as usize]{let y=y as usize;if lk[y]!=0.0&&!seen[y]{seen[y]=true;q.push(y);}}}
+ let size=q.len();let s=[p[0],p[1],p[2],p[3],size as f64,p[4],p[5]];hp_lake_season(s.as_ptr(),o.as_mut_ptr());
+ let mean=o[..12].iter().fold(0.0,|a,&b|a+b)/12.0;
+ o[13]=size as f64;o[14]=if mean<3.0{0.0}else if size<6&&mean>12.0{1.0}else if size<30{2.0}else{3.0};}
 // 타일 정보창의 월별 강수·기온. p: [s,p,t,A,남북,가중치 상수 2개] · out: 강수 12 + 기온 12
 #[no_mangle] pub unsafe extern "C" fn hp_tile_season(p:*const f64,out:*mut f64){
  let p=std::slice::from_raw_parts(p,7);let o=std::slice::from_raw_parts_mut(out,24);
@@ -643,8 +652,5 @@ static mut RGT:(Vec<Vec<i32>>,Vec<Vec<f32>>,Vec<Vec<u8>>,Vec<(u8,usize)>)=(Vec::
    1=>{t.1.push(s.iter().map(|&x|x as f32).collect());t.1.len()-1}
    _=>{t.2.push(s.iter().map(|&x|int(x) as u8).collect());t.2.len()-1}};
   t.3.push((kind,at));}}
-#[no_mangle] pub unsafe extern "C" fn hp_rg_kind(i:usize)->u32{(&*std::ptr::addr_of!(RGT)).3[i].0 as u32}
 #[no_mangle] pub unsafe extern "C" fn hp_rg_col(i:usize)->*const u8{let t=&*std::ptr::addr_of!(RGT);let(k,a)=t.3[i];
  match k{0=>t.0[a].as_ptr() as *const u8,1=>t.1[a].as_ptr() as *const u8,_=>t.2[a].as_ptr()}}
-#[no_mangle] pub unsafe extern "C" fn hp_rg_col_len(i:usize)->usize{let t=&*std::ptr::addr_of!(RGT);let(k,a)=t.3[i];
- match k{0=>t.0[a].len(),1=>t.1[a].len(),_=>t.2[a].len()}}

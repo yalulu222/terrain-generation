@@ -32,37 +32,20 @@
   ['gesturestart','gesturechange','gestureend'].forEach(function(g){document.addEventListener(g,function(e){e.preventDefault()})}); // iOS Safari page pinch
   stage.addEventListener('contextmenu',function(e){e.preventDefault()});
 
-  function rayTile0(ry){if(!LAST)return -1;var o=ry.origin,d=ry.direction,b=o.dot(d),r2= __C[1963],best=-1,bd=-2,it,i,q,e;globe.updateMatrixWorld();
-    var RT=LAST.RT,x=window.__hpRust;
-    if(x.pickV!==LAST.v){tileStore(LAST.T,LAST.v,LAST.T.bnb);x.hp_pick_set(x.hp_store_ptr(28),x.hp_store_ptr(7),x.hp_store_ptr(8),LAST.v.length,x.hp_store_len(8));x.pickV=LAST.v}
-    // hit a sphere, take the tile there, then re-hit at that tile's own height (matters for mountains when zoomed in)
-    for(it=0;it<3;it++){var ds=b*b-o.lengthSq()+r2;if(ds<0)return best;
-      var p=o.clone().addScaledVector(d,-b-Math.sqrt(ds));globe.worldToLocal(p).normalize();
-      best=x.hp_pick_walk(p.x,p.y,p.z,best);
-      if(!RT)break;var rr=RT[best]*RT[best];if(Math.abs(rr-r2)< __C[1964])break;r2=rr}
-    return best}
-  // ---------- tile picking / selection that follows the real relief triangles (centre -> ring corners) ----------
+  // ---------- tile picking: 광선을 globe 좌표로 바꾸는 일만 화면에서 하고, 고르기는 PlanetService 가 한다 ----------
   function eBuf(){var e=window.__hpE;return new Float64Array(e.memory.buffer,e.buf(),256)}
-  function rayTile(ry){var b0=rayTile0(ry);if(b0<0||!LAST||!LAST.CSf)return b0;
-    var L=LAST,nb=L.T.bnb,tp=L.tp,v=L.v,seen={},q=[b0],cand=[b0],h;seen[b0]=1;
-    for(h=0;h<2;h++){var nq=[];q.forEach(function(x){nb[x].forEach(function(y){if(!seen[y]){seen[y]=1;nq.push(y);cand.push(y)}})});q=nq}
-    globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv),best=-1,bt= __C[1966];
-    cand.forEach(function(t){var P=tp[t],m=P.length,c=v[t],rc=L.RT?L.RT[t]:1,B=eBuf(),k,r,th;
-      B.set([o.x,o.y,o.z,d.x,d.y,d.z,c[0]*rc,c[1]*rc,c[2]*rc]);
-      for(k=0;k<m;k++){r=L.CSf(P[k].id);B.set([P[k][0]*r,P[k][1]*r,P[k][2]*r],9+3*k)}
-      th=window.__hpE.ray_fan(m,__C[1965],bt);if(th<bt){bt=th;best=t}});
-    return best>=0?best:b0}
+  function rayTile(ry){if(!LAST)return -1;globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv);
+    return planetService.pickTile([o.x,o.y,o.z],[d.x,d.y,d.z])}
   function dropSel(){if(hl){globe.remove(hl);hl.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hl=null}}
   // yellow fan + outline lifted a hair above the very same triangles the terrain is made of
-  function selMesh(i){var L=LAST,tp=L.tp[i],P2=tp,m=tp.length,pts=[],fill=[],k,n,r,d,lift=.0005,rc=(L.RT?L.RT[i]:1)+lift,p=L.v[i];
-    for(k=0;k<m;k++){d=P2[k];r=(L.CSf?L.CSf(tp[k].id):1)+lift;pts.push(d[0]*r,d[1]*r,d[2]*r)}
-    var B=eBuf();B.set([p[0]*rc,p[1]*rc,p[2]*rc].concat(pts));window.__hpE.sel_fan(m);fill=B.slice(128,128+9*m);
+  function selMesh(i){var M=planetService.getTileMesh(i),pts=M.ring,m=pts.length/3,fill,p=M.center;
+    var B=eBuf();B.set(p.concat(pts));window.__hpE.sel_fan(m);fill=B.slice(128,128+9*m);
     var g1=new THREE.BufferGeometry(),g2=new THREE.BufferGeometry(),grp=new THREE.Group();
     g1.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g2.setAttribute('position',new THREE.Float32BufferAttribute(fill,3));
     grp.add(new THREE.Mesh(g2,new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));
     grp.add(new THREE.LineLoop(g1,new THREE.LineBasicMaterial({color:0xffd23f})));return grp}
-  function pick(i){selI=i;var T=LAST.T,q=planetService.getTileInfo(i);
-    collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[lc5(T,i)][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((sea-T.ht[i])*DEPTHK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-sea- __C[1967])/(1-sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(LAST.vf[i].length===5?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(WORLD.pa[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(viewCur&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(viewTemp?'<br>'+tempInfo(T,i,q.temperature):viewWet?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):viewRain?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
+  function pick(i){selI=i;var T=planetService.getWorldSnapshot(),q=planetService.getTileInfo(i);
+    collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[lc5(T,i)][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((T.world.sea-T.ht[i])*T.world.depthK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-T.world.sea- __C[1967])/(1-T.world.sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(T.pent[i]?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(T.plates[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(UI.view==='cur'&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(UI.view==='temp'?'<br>'+tempInfo(T,i,q.temperature):UI.view==='wet'?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):UI.view==='rain'?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
     dropSel();
     hl=selMesh(i);globe.add(hl)}
 
@@ -86,7 +69,7 @@
   function bindOpt(d){var id=d[0],el=document.getElementById('g_'+id),out=document.getElementById('v_'+id);el.addEventListener('input',function(){out.textContent=d[4](+el.value)});el.addEventListener('change',function(){var v=+el.value;if(id==='crustCells')CRUST_CELLS=v;else if(id==='crustCores')CRUST_CORES=v;else if(id==='crustMode')CRUST_MODE=v;else if(id==='crustShape')CRUST_SHAPE=v;else if(id==='sea'||id==='mt'||id==='wet'||id==='eqh')G[id]=v/100;else G[id]=v;markPending()})}
   optDefs.forEach(bindOpt);
   document.getElementById('g_rnd').addEventListener('click',function(){G.sea= __C[1969]+Math.random()* __C[1970];G.mt= __C[1971]+Math.random()* __C[1972];G.np=5+Math.floor(Math.random()*21);G.tmp=-8+Math.floor(Math.random()*17);G.wet= __C[1973]+Math.random()* __C[1974];CRUST_CELLS=30+Math.floor(Math.random()*371);CRUST_CELLS=Math.round(CRUST_CELLS/5)*5;CRUST_CORES=1+Math.floor(Math.random()*10);CRUST_MODE=Math.floor(Math.random()*3);CRUST_SHAPE=5*Math.floor(Math.random()*21);optDefs.forEach(function(d){syncOpt(d[0],d[0]==='crustCells'?CRUST_CELLS:d[0]==='crustCores'?CRUST_CORES:d[0]==='crustMode'?CRUST_MODE:d[0]==='crustShape'?CRUST_SHAPE:G[d[0]])});seed=Math.floor(Math.random()*100000);markPending()});
-  document.getElementById('names').addEventListener('click',function(){showNames=!showNames;this.classList.toggle('on',showNames);updNames();if(mapOpen)drawMap()});
+  document.getElementById('names').addEventListener('click',function(){UI.showNames=!UI.showNames;this.classList.toggle('on',UI.showNames);updNames();if(mapOpen)drawMap()});
   function hashStr(){return 's='+seed+'&sea='+G.sea.toFixed(2)+'&mt='+G.mt.toFixed(2)+'&np='+G.np+'&tmp='+G.tmp+'&wet='+G.wet.toFixed(2)+'&cc='+CRUST_CELLS+'&cn='+CRUST_CORES+'&cm='+CRUST_MODE+'&cx='+CRUST_SHAPE+'&eq='+G.eqh.toFixed(2)+'&dv='+encodeURIComponent(JSON.stringify(DV))+'&l='+level}
   function applyHash(){try{var h=location.hash.replace(/^#/,''),m,q=new URLSearchParams(h);if(m=h.match(/^m(\d+)-([0-2]{5})-(\d+)$/)){seed=+m[1];G.sea=[.62,.70,.80][+m[2][0]];G.mt=[.75,1,1.3][+m[2][1]];G.np=[10,19,32][+m[2][2]];G.tmp=[-6,0,6][+m[2][3]];G.wet=[.6,1,1.6][+m[2][4]];level=Math.max(16,Math.min(192,+m[3]))}else{
       if(q.has('s'))seed=+q.get('s');['sea','mt','np','tmp','wet'].forEach(function(k){if(q.has(k))G[k]=+q.get(k)});if(q.has('cc'))CRUST_CELLS=+q.get('cc');if(q.has('cn'))CRUST_CORES=+q.get('cn');if(q.has('cm'))CRUST_MODE=+q.get('cm');if(q.has('cx'))CRUST_SHAPE=+q.get('cx');if(q.has('l'))level=Math.max(16,Math.min(192,+q.get('l')))}
@@ -98,25 +81,25 @@
   
   document.getElementById('seednum').addEventListener('click',function(){var r=prompt('맵 번호를 입력하세요 (숫자)',seed);if(r===null)return;var n=parseInt(r,10);if(isNaN(n))return;seed=Math.abs(n);markPending()});
     var pb=document.getElementById('pent');
-  pb.addEventListener('click',function(){showPent=!showPent;pb.classList.toggle('on',showPent);build()});
+  pb.addEventListener('click',function(){UI.showPent=!UI.showPent;pb.classList.toggle('on',UI.showPent);build()});
   function tg(id,fn){var b=document.getElementById(id);b.addEventListener('click',function(){fn();b.classList.toggle('on');if(id==='ero'||id==='jit')markPending();else build()})}
   document.getElementById('genb').addEventListener('click',function(){build()});
   function flip(id,fn){var b=document.getElementById(id);b.addEventListener('click',function(){fn();b.classList.toggle('on')})}
-  function riverVisible(){return showRiv&&!viewPlate&&!viewPlateType&&!viewCrust&&!viewHeat&&!viewTemp&&!viewStress&&!viewWet&&!viewRain&&!viewWind&&!viewCur}
+  function riverVisible(){return makeViewState().river}
   var VB=['terr','plate','plateType','crust','belt','heat','temp','stress','wet','rain','wind','bio','cur'];
-  function setView(k,env){viewPlate=k==='plate';viewPlateType=k==='plateType';viewCrust=k==='crust';viewBelt=k==='belt';viewHeat=k==='heat';viewTemp=k==='temp';viewStress=k==='stress';viewWet=k==='wet';viewRain=k==='rain';viewWind=k==='wind';viewBio=k==='bio';viewCur=k==='cur';window.__env=(k==='bio'&&env)||null;
-    TXU.uOn.value=txOn()?1:0;VB.forEach(function(x){document.getElementById(x).classList.toggle('on',x===k&&!window.__env)});if(window.__envSync)window.__envSync();updNames();
-    if(animating)return;if(LAST&&LAST.carve===riverVisible()&&!viewWind&&!viewCur&&!hasVec&&globe.children.length){recolor(k);if(BL){BL.material.opacity=(viewPlate||viewCrust)? __C[1977]: __C[1978];BL.visible=showBord||viewCrust}if(CBL)CBL.visible=viewCrust;setInfo()}else build()}
+  function setView(k,env){UI.view=k;UI.env=(k==='bio'&&env)||null;
+    TXU.uOn.value=txOn(UI)?1:0;VB.forEach(function(x){document.getElementById(x).classList.toggle('on',x===k&&!UI.env)});if(window.__envSync)window.__envSync();updNames();
+    if(animating)return;if(LAST&&LAST.carve===riverVisible()&&k!=='wind'&&k!=='cur'&&!hasVec&&globe.children.length){recolor();if(BL){BL.material.opacity=(k==='plate'||k==='crust')? __C[1977]: __C[1978];BL.visible=UI.showBord||k==='crust'}if(CBL)CBL.visible=k==='crust';setInfo()}else build()}
   VB.forEach(function(k){document.getElementById(k).addEventListener('click',function(){setView(k)})});
-  flip('riv',function(){showRiv=!showRiv;if(!animating&&LAST)build()});
-  flip('flow',function(){showFlow=!showFlow;if(showFlow&&riverVisible()&&!AM&&LAST)build();if(AM)AM.visible=showFlow&&riverVisible()&&!viewBio});
-  flip('infob',function(){showInfo=!showInfo;var q=document.getElementById('infoq');document.getElementById('info').style.display=showInfo?'':'none';q.style.opacity=showInfo?'':'.45';q.setAttribute('aria-pressed',showInfo)});
+  flip('riv',function(){UI.showRiv=!UI.showRiv;if(!animating&&LAST)build()});
+  flip('flow',function(){UI.showFlow=!UI.showFlow;if(UI.showFlow&&riverVisible()&&!AM&&LAST)build();if(AM)AM.visible=UI.showFlow&&riverVisible()&&UI.view!=='bio'});
+  flip('infob',function(){UI.showInfo=!UI.showInfo;var q=document.getElementById('infoq');document.getElementById('info').style.display=UI.showInfo?'':'none';q.style.opacity=UI.showInfo?'':'.45';q.setAttribute('aria-pressed',UI.showInfo)});
   // one-tap copy of the same switch, always visible next to the settings button
-  document.getElementById('infoq').addEventListener('click',function(){document.getElementById('infob').click();this.setAttribute('aria-pressed',showInfo);this.style.opacity=showInfo?'':'.45'});
+  document.getElementById('infoq').addEventListener('click',function(){document.getElementById('infob').click();this.setAttribute('aria-pressed',UI.showInfo);this.style.opacity=UI.showInfo?'':'.45'});
   flip('lat',function(){latG.visible=!latG.visible});
-  flip('grid',function(){showGrid=!showGrid;if(GL)GL.visible=showGrid});
-  flip('bord',function(){showBord=!showBord;if(BL)BL.visible=showBord||viewCrust});
-  tg('rel',function(){relief=!relief});tg('jit',function(){jit=!jit});tg('ero',function(){erode=!erode});
+  flip('grid',function(){UI.showGrid=!UI.showGrid;if(GL)GL.visible=UI.showGrid});
+  flip('bord',function(){UI.showBord=!UI.showBord;if(BL)BL.visible=UI.showBord||UI.view==='crust'});
+  tg('rel',function(){UI.relief=!UI.relief});tg('jit',function(){jit=!jit});tg('ero',function(){erode=!erode});
   (function(){var opts=document.getElementById('opts'),fold=document.getElementById('fold');
     fold.addEventListener('click',function(){var hidden=!opts.hidden;opts.hidden=hidden;opts.classList.toggle('hide',hidden);
       fold.setAttribute('aria-expanded',hidden?'false':'true');

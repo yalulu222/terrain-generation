@@ -5,8 +5,7 @@
   var EBM=null;
   // Rust 커널 공용 호출: 입력들을 f64로 복사하고 결과 f64 배열을 돌려준다
   // 블록 묶기: 숫자는 Rust 저장소 번호, 배열은 [길이, 값...]
-  function packBlocks(blocks){var total=0,at=0;blocks.forEach(function(b){total+=typeof b==='number'?1:1+b.length});
-    var I=new Float64Array(total);blocks.forEach(function(b){if(typeof b==='number')I[at++]=-(b+1);else{I[at++]=b.length;I.set(b,at);at+=b.length}});return I}
+  
   function rustF64(name,inputs,outLen,call){
     var api=window.__hpRust;if(!api||!api[name])throw new Error(name+': Rust 커널을 쓸 수 없음');
     var ps=inputs.map(function(a){return api.hp_alloc_f64(a.length||1)}),o=api.hp_alloc_f64(outLen||1);
@@ -15,22 +14,22 @@
     }finally{ps.forEach(function(p,i){api.hp_free_f64(p,inputs[i].length||1)});api.hp_free_f64(o,outLen||1)}
   }
   function ebmSolve(){
-    var r=rustF64('hp_ebm_solve',[__C.slice(1437,1447)],120,function(f,p,o){f(p[0],o)});
+    var r=rustF64('hp_ebm_solve',[WC.C.slice(1437,1447)],120,function(f,p,o){f(p[0],o)});
     return {xs:r.subarray(0,60),T:r.subarray(60)}}
   function zonalT(y){if(!EBM)EBM=ebmSolve();var x=Math.min(1,Math.abs(y)),X=EBM.xs,T=EBM.T,M=X.length,j,u;
-    if(x<=X[0])return T[0]+G.tmp;if(x>=X[M-1])return T[M-1]+G.tmp;j=Math.min(M-1,Math.max(1,Math.ceil(x*M- __C[1447])));u=(x-X[j-1])/(X[j]-X[j-1]);return T[j-1]+(T[j]-T[j-1])*u+G.tmp}
+    if(x<=X[0])return T[0]+WC.G.tmp;if(x>=X[M-1])return T[M-1]+WC.G.tmp;j=Math.min(M-1,Math.max(1,Math.ceil(x*M- WC.C[1447])));u=(x-X[j-1])/(X[j]-X[j-1]);return T[j-1]+(T[j]-T[j-1])*u+WC.G.tmp}
   // sea surface: the zonal mean, shifted by what the currents carry (a western boundary current brings several K of warmth poleward, an eastern one cold water equatorward).
   // Ice-free sea cannot be colder than its freezing point (-1.8C), and the tropical sea saturates just under 30C (evaporation and cloud brake any further warming).
   
   // Per-vertex climate basis is independent of terrain height and is reused by both climate passes.
   // Cache by the exact vertex-array identity; a newly generated globe receives a new cache.
-  var CLIMATE_GEOMETRY_CACHE=null;
+  
   
   
   // Wind: the zonal belts get slow large-scale meanders, then high ground acts as a soft barrier (conductance falls with height): the air is
   // slowed over a range, piles up on the windward side and flows AROUND it / through passes, closing up again on the lee side.
   // Only the obstacle effect is added, the divergence of the belts themselves (Hadley convergence at the equator) is kept.
-  var WIND_STATIC_CACHE=null;
+  
   
   
   
@@ -50,7 +49,7 @@
   }catch(x){console.warn('[hp L3400]',x)}}
   
   // 포팅 비교용 지문: 주소에 fp 가 있을 때만 결과 배열의 해시를 화면에 보여 줌
-  function fingerprint(T){var out=['seed='+seed+' level='+level];Object.keys(T||{}).sort().forEach(function(k){var a=T[k];if(!a||typeof a!=='object')return;
+  function fingerprint(T){var out=['seed='+WC.seed+' level='+WC.level];Object.keys(T||{}).sort().forEach(function(k){var a=T[k];if(!a||typeof a!=='object')return;
     var str;try{str=ArrayBuffer.isView(a)?Array.prototype.join.call(a,','):JSON.stringify(a,function(q,v){return v instanceof Float64Array&&v.length===3||/^(nbr|bnb)$/.test(k)&&ArrayBuffer.isView(v)?Array.from(v):v})}catch(e){return}
     var h=2166136261,i;for(i=0;i<str.length;i++)h=Math.imul(h^str.charCodeAt(i),16777619);out.push(k+' '+(a.length===undefined?'-':a.length)+' '+(h>>>0).toString(16))});
     var el=document.getElementById('hp-fp');if(!el){el=document.createElement('textarea');el.id='hp-fp';el.readOnly=true;el.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;height:40vh;z-index:99999;font:12px monospace';el.onclick=function(){el.select()};document.body.appendChild(el)}

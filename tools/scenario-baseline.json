@@ -1,0 +1,42 @@
+{
+ "s1": [
+  "hash 0e3b9915de5ea423650d7034c9e7530e",
+  "hash-bio 4652cdcedd6b072ee2cdf781838c1614",
+  "hash-river 3ce10b6557c09566650897be603b2ef4 stems 462",
+  "hash-mesh 3facd2b6f1ebaedc5055a7a6e815f64a",
+  "hash-coast cba18b56720afb4f49bcb850cc41515d",
+  "hash-line 992b904c47d9af8d86f18c2ffa2381e1"
+ ],
+ "small": [
+  "hash bfae0f5783e6c9992887a2edcf5fca9d",
+  "hash-bio 40c8ac47ddc55af4c4b35e3006a6d017",
+  "hash-river d31d384b0feb9ba498e1b410d092f13b stems 47",
+  "hash-mesh 8be4aad42d4420e49194116192ad6609",
+  "hash-coast 590ebbe52d1b654217d58028b15d0128",
+  "hash-line d761ab9e73eae57c5feae41cff49dc9f"
+ ],
+ "super": [
+  "hash 4a8815b01cb0900861aaac77598f9b73",
+  "hash-bio 1450b2995db17ff11ac6a6999a5e193d",
+  "hash-river 2036696d9dd510dfd30d6eb0cfdf915a stems 105",
+  "hash-mesh 20e409590e4d27bd4564141daaab91b0",
+  "hash-coast 426dec599722d4f5b8fda59b4885ced7",
+  "hash-line d7a1355a53cc47aa9f66b7ef5372bcf3"
+ ],
+ "dv": [
+  "hash 7fc9e3310208221a0c48c58532db112d",
+  "hash-bio 7176e07e20ce89c6dc2984190d84349f",
+  "hash-river 92d7aadd71feb497ec848b32156986e8 stems 81",
+  "hash-mesh 830512c6175624219df218b7d9c0f0ab",
+  "hash-coast de70df7f03f3c514b75c87e052ee6251",
+  "hash-line 50feb4e009bb2289b94a3d36c818671c"
+ ],
+ "max": [
+  "hash 64efec3e6bdac955a1c37b550608bd51",
+  "hash-bio 07b3b971b760f98301ca6150caabda22",
+  "hash-river 399952b535826da56a5b45ccf59a1e50 stems 1525",
+  "hash-mesh 8b7c021a6d001edf7d21e8c6ed94131f",
+  "hash-coast c6b4f3d220acaa6a535b722068b91308",
+  "hash-line 5e098f10b7306a2c8a912d2897e318ed"
+ ]
+}

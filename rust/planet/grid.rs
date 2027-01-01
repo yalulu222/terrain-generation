@@ -26,12 +26,21 @@ impl Mulberry{pub fn new(a:u32)->Self{Self(a,false)}
  let a=(xi as i64 as u32).wrapping_mul(374761393).wrapping_add(seed.wrapping_mul(144665));
  let b=(yi as i64 as u32).wrapping_mul(668265263);let c=(zi as i64 as u32).wrapping_mul(1274126177);
  // 격자점 8개의 해시를 SIMD 로 4개씩 계산 (스칼라 hf/lerp 와 같은 연산·순서). 순서: (i,j)=(0,0),(0,1),(1,0),(1,1)
+ #[cfg(target_arch="wasm32")]{
  use core::arch::wasm32::*;
  let base=i32x4_add(i32x4_splat(a.wrapping_add(b).wrapping_add(c) as i32),i32x4(0,668265263u32 as i32,374761393,(374761393u32+668265263) as i32));
  let e=|h:v128|{let h=i32x4_mul(v128_xor(h,u32x4_shr(h,13)),i32x4_splat(1274126177));let h=v128_xor(h,u32x4_shr(h,16));
   let n=f64x2_splat(4294967295.0);let p=f64x2_div(f64x2_convert_low_u32x4(h),n);let q=f64x2_div(f64x2_convert_low_u32x4(i32x4_shuffle::<2,3,2,3>(h,h)),n);
   let r=f64x2_add(p,f64x2_mul(f64x2_sub(q,p),f64x2_splat(fx)));let(r0,r1)=(f64x2_extract_lane::<0>(r),f64x2_extract_lane::<1>(r));r0+(r1-r0)*fy};
- let(e0,e1)=(e(base),e(i32x4_add(base,i32x4_splat(1274126177))));e0+(e1-e0)*fz}
+ let(e0,e1)=(e(base),e(i32x4_add(base,i32x4_splat(1274126177))));e0+(e1-e0)*fz
+ }
+ // 네이티브(cargo test)용 스칼라 경로: 위 SIMD 와 같은 연산·순서
+ #[cfg(not(target_arch="wasm32"))]{
+ let base=a.wrapping_add(b).wrapping_add(c);
+ let h=|o:u32|{let h=base.wrapping_add(o);let h=(h^(h>>13)).wrapping_mul(1274126177);(h^(h>>16)) as f64/4294967295.0};
+ let e=|k:u32|{let l=|j:u32|{let p=h(k.wrapping_add(j));p+(h(k.wrapping_add(j).wrapping_add(374761393))-p)*fx};let r0=l(0);r0+(l(668265263)-r0)*fy};
+ let e0=e(0);e0+(e(1274126177)-e0)*fz
+ }}
 pub(crate) extern "C" fn fbm3(x:f64,y:f64,z:f64,seed:u32)->f64{let(mut s,mut a,mut f,mut t)=(0.0,0.5,1.5,0.0);
  for _ in 0..6{s+=a*vn(x*f,y*f,z*f,seed);t+=a;a*=0.5;f*=2.0}s/t}
 
@@ -382,3 +391,9 @@ pub(crate) extern "C" fn hp_climate_vapor(off:*const u32,edges:*const u32,weight
   }
   it as i32
  }}
+
+#[cfg(test)]
+mod tests{
+ // 기대값은 WASM(SIMD) 빌드의 출력. 네이티브 경로가 비트까지 같아야 함
+ #[test] fn vn_matches_wasm(){for((x,y,z,s),w) in [((0.30,1.70,-2.20,1),0.6356950014746109f64),((-5.50,0.25,9.75,12345),0.5878585110751753f64),((123.40,-56.70,8.90,99999),0.43120200782849116f64)]{assert_eq!(super::vn(x,y,z,s),w);}}
+}

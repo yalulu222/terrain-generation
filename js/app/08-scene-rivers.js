@@ -33,12 +33,12 @@
 
   // ---------- rivers ----------
   // chains of tile-corner points -> nudged by a position-based meander field (stronger on flat ground, so confluences stay joined) -> Catmull-Rom spline -> ribbon that widens continuously with the flow
-  function riverTris(T,cent){
+  function riverTris(T,cent,top){
     var m=cent.length,c3=new Float64Array(3*m),cs=new Float64Array(m),start=[0],ids=[],acc=[],sea=[],i;
-    for(i=0;i<m;i++){c3.set(cent[i],3*i);cs[i]=RLX&&CORR?CORR(i)+__C[1884]:0}
+    for(i=0;i<m;i++){c3.set(cent[i],3*i);cs[i]=top.relief?top.CS(i)-__C[1884]+__C[1884]:0}
     T.rch.forEach(function(c){for(var j=0;j<c.p.length;j++){ids.push(c.p[j]);acc.push(c.a[j])}start.push(ids.length);sea.push(c.sea?1:0)});
     if(!ids.length)return {arr:[]};
-    var K=[8/level,__C[1741],T.T,RLX&&CORR?1:0].concat(__C.slice(1769,1791),__C[1884]);
+    var K=[8/WC.level,__C[1741],T.T,top.relief?1:0].concat(__C.slice(1769,1791),__C[1884]);
     var R=rustF64('hp_river_arrows',[c3,cs,start,ids,acc,sea,K],1+9*ids.length,function(f,p,o){f(p[0],p[1],m,p[2],p[3],p[4],p[5],sea.length,ids.length,p[6],o)});
     return {arr:R.subarray(1,1+R[0])}}
 
@@ -110,9 +110,9 @@
     var start=[0],ids=[],acc=[],seas=[],q=0,segs=0,n=cent.length,c3=new Float64Array(3*n);
     chains.forEach(function(c){for(var j=0;j<c.p.length;j++){ids.push(c.p[j]);acc.push(c.a[j])}start.push(ids.length);seas.push(c.sea?1:0);var m=(c.p.length-1)*6+1;q+=m;segs+=m-1});
     for(i=0;i<n;i++)c3.set(cent[i],3*i);
-    var len=nc+1+9*q,B=rustF64('hp_ribbon_build',[c3,riverJunctions(T,n),start,ids,acc,seas,__C.slice(1791,1797).concat(__C.slice(1833,1869))],len,function(fn,p,o){fn.apply(null,p.concat([level,T.T,seed>>>0,n,nc,ids.length,q,o]))});
+    var len=nc+1+9*q,B=rustF64('hp_ribbon_build',[c3,riverJunctions(T,n),start,ids,acc,seas,__C.slice(1791,1797).concat(__C.slice(1833,1869))],len,function(fn,p,o){fn.apply(null,p.concat([WC.level,T.T,WC.seed>>>0,n,nc,ids.length,q,o]))});
     var ends=B.subarray(0,nc+1),times=B.subarray(nc+1,nc+1+q),tiles=Uint32Array.from(B.subarray(nc+1+q,nc+1+3*q)),bank=B.subarray(nc+1+3*q),radii;
-    if(RLX){
+    if(top.relief){
       var CSarr=new Float32Array(top.f.length);for(i=0;i<top.f.length;i++)CSarr[i]=top.CS(i);
       radii=hpRiverSurfBatch(top,top.RT,CSarr,bank,tiles);
       if(!radii)return null;

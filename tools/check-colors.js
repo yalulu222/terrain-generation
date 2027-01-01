@@ -58,7 +58,7 @@ if(!child){
       if(dump){fs.mkdirSync(dump,{recursive:true});fs.writeFileSync(path.join(dump,name+'.gpu.bin'),gpu);if(raw)fs.writeFileSync(path.join(dump,name+'.raw.bin'),Buffer.from(raw.buffer))}
     };
     const go=(name,view)=>{
-      const hit=ev("!!(LAST&&LAST.colorCache&&LAST.colorCache['"+view+"|null|'+showPent])");
+      const hit=ev("!!(LAST&&LAST.colorCache&&LAST.colorCache['"+view+"|null|'+UI.showPent])");
       raw=via=null;ev("setView('"+view+"')");
       for(let k=0;ev('bq')&&k<100;k++)queue.splice(0).forEach(f=>f(performance.now()));
       if(ev('bq'))throw new Error(name+': build 가 끝나지 않음');
@@ -70,11 +70,11 @@ if(!child){
     if(v==='chain'){   // 강이 안 보이는 화면끼리: 색 전용 경로
       go('연속1:기온','temp');go('연속2:수증기','wet');go('연속3:강수','rain');go('연속4:기온','temp');go('연속5:수증기','wet');
     }else if(v==='norivers'){   // 강 끔: 기본 화면을 오갈 때도 색 전용 경로
-      ev('showRiv=false');go('강끔0:기본','terr');
+      ev('UI.showRiv=false');go('강끔0:기본','terr');
       go('강끔1:기온','temp');go('강끔2:수증기','wet');go('강끔3:강수','rain');go('강끔4:기본','terr');
     }else{go(VIEWS[v]+':첫방문',v);go('기본:'+VIEWS[v]+'후',"terr");go(VIEWS[v]+':재방문',v)}
     if(v==='chain'){   // getLayer() 반환 배열이 자기 버퍼를 가지며 화면 버퍼와 분리돼 있는지
-      const l=ev("planetService.getLayer('wet')").colors,gpu=c.__rsGeo.c,live=ev('globe.children[0].geometry.attributes.color.array');
+      const l=ev("planetService.getLayer(makeViewState())").colors,gpu=c.__rsGeo.c,live=ev('globe.children[0].geometry.attributes.color.array');
       if(l.byteOffset||l.byteLength!==l.buffer.byteLength||l.buffer===live.buffer||l.buffer===gpu.buffer||sha(l)!==sha(gpu))throw new Error('getLayer 배열 검사 실패');
     }
     const S=c.__hpStat,T=ev('LAST.T');

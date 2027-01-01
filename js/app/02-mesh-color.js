@@ -1,8 +1,16 @@
   // ---------- map options: 0 / 1 (default) / 2 ----------
   var G={sea: __C[0],mt:1,np:12,tmp:0,wet:1,eqh: __C[1]},MSF=1,CRUST_CELLS=180,CRUST_CORES=2,CRUST_MODE=1,CRUST_SHAPE=50,pending=false;   // LK: share of the v34 crust-thickness effect on mountain width/strength that is kept (0 = v33 fixed values, 1 = full v34)
-  function TMPO(){return G.tmp/75}
-  function WETO(){return (G.wet-1)* __C[2]}
-  function gkey(){return [G.sea.toFixed(2),G.mt.toFixed(2),G.np,G.tmp,G.wet.toFixed(2),CRUST_CELLS,CRUST_CORES,CRUST_MODE,CRUST_SHAPE,G.eqh.toFixed(2),JSON.stringify(DV),JSON.stringify(CHG)].join('|')}
+  // WorldConfig: 빌드 시점의 설정 사본. 생성·조회·색 코드는 화면 설정 대신 이것만 읽는다
+  // 고급 설정(DV, CHG)과 상수(__C)도 여기에 복사. 화면 전용 색·선 상수만 __C 를 직접 읽음
+  function makeWorldConfig(){return {level:level,seed:seed,erode:erode,jit:jit,G:Object.assign({},G),CRUST_CELLS:CRUST_CELLS,CRUST_CORES:CRUST_CORES,CRUST_MODE:CRUST_MODE,CRUST_SHAPE:CRUST_SHAPE,oldClimate:/oldclim/.test(location.href),DV:Object.assign({},DV),CHG:Object.assign({},CHG),C:__C.slice()}}
+  var WC=makeWorldConfig();
+  // ViewState: UI 의 한 시점 사본. 메시·색·지도 계산은 UI 대신 이 값(vs)을 인자로 받는다
+  var NO_RIVER=['plate','plateType','crust','heat','temp','stress','wet','rain','wind','cur'];
+  function makeViewState(){var k=UI.view;return Object.freeze({view:k,env:UI.env,showPent:UI.showPent,
+    relief:UI.relief&&k!=='wind'&&k!=='cur'&&k!=='crust',river:UI.showRiv&&NO_RIVER.indexOf(k)<0,flow:UI.showFlow})}
+  function TMPO(){return WC.G.tmp/75}
+  function WETO(){return (WC.G.wet-1)* __C[2]}
+  function gkey(){return [WC.G.sea.toFixed(2),WC.G.mt.toFixed(2),WC.G.np,WC.G.tmp,WC.G.wet.toFixed(2),WC.CRUST_CELLS,WC.CRUST_CORES,WC.CRUST_MODE,WC.CRUST_SHAPE,WC.G.eqh.toFixed(2),JSON.stringify(WC.DV),JSON.stringify(WC.CHG)].join('|')}
   
   
   
@@ -27,16 +35,16 @@
   // ---------- noise ----------
   
   
-  function vn(x,y,z){return window.__hpX.hp_vn(x,y,z,seed)}
-  function fbm(p){return window.__hpX.hp_fbm(p[0],p[1],p[2],seed)}
+  
+  
   // Split the same six-octave FBM without allocating temporary coordinate/result arrays.
   // Callers pass reusable two-number scratch buffers; the total remains bit-identical to fbm().
   
   
 
   // ---------- icosphere ----------
-  function norm(p){var l=Math.hypot(p[0],p[1],p[2]);return [p[0]/l,p[1]/l,p[2]/l]}
-  function norm(p){var l=Math.hypot(p[0],p[1],p[2]);return [p[0]/l,p[1]/l,p[2]/l]}
+  
+  
   // arbitrary frequency F: tiles = 10*F*F+2 (not limited to powers of two)
   function ico2(F,flatFaces){var x=window.__hpX;x.hp_ico(F);
     var P=new Float64Array(x.memory.buffer,x.verts(),x.vlen()),Q=new Uint32Array(x.memory.buffer,x.faces(),x.flen()),v=[],f=[],i;
@@ -47,9 +55,9 @@
   // ---------- terrain colour ----------
   function hex(h){return [(h>>16&255)/255,(h>>8&255)/255,(h&255)/255]}
   var C={deep:hex(0x1b4a78),shallow:hex(0x2f80a8),sand:hex(0xd9c68c),grass:hex( __C[11]),forest:hex(0x3a7a43),rock:hex(0x8b8678),snow:hex(0xf1f4f6),ice:hex( __C[12]),pent:hex( __C[13])};
-  var sea= __C[14],DEPTHK=16000;
+  var WORLD_SEQ=0;   // 월드 데이터(sea, depthK, plates)는 전역이 아니라 T.world 에 있다
   function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-  function cr(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+  
   function plateCol(q){var c=new THREE.Color().setHSL((q*.618)%1,.55,.55);return [c.r,c.g,c.b]}
   
   var KN=['심해','얕은 바다','평지','구릉','산악','고산 설봉'];

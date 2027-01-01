@@ -98,6 +98,19 @@ pub(crate) fn rgb(h:u32)->Rgb{[((h>>16)&255) as f64/255.0,((h>>8)&255) as f64/25
  for i in 0..160{o[i]=(d[i] as f64/sm) as f32 as f64;}
  let mut so=v.to_vec();o[160]=if n/2<so.len(){*so.select_nth_unstable_by(n/2,|a,b|a.total_cmp(b)).1}else{f64::NAN};o[161]=v.iter().fold(0.0,|a,&b|a+b)/n as f64;}
 
+// 분포 그래프 전체: 눈금 범위, 묶음별 밀도·중앙값·평균, 공통 최댓값
+// t/v: 묶음을 이어 붙인 값 · off: 묶음 경계 ns+1 · lo,hi: NaN 이면 분위수 q0,q1 로 정함 · out: [lo,hi,bw,ym, 묶음별 162]
+#[no_mangle] pub unsafe extern "C" fn hp_density(t:*const f64,v:*const f64,off:*const f64,ns:usize,lo:f64,hi:f64,q0:f64,q1:f64,sg:f64,out:*mut f64){
+ let off=std::slice::from_raw_parts(off,ns+1);let len=off[ns] as usize;let o=std::slice::from_raw_parts_mut(out,4+162*ns);
+ let mut all=std::slice::from_raw_parts(t,len).to_vec();all.sort_by(|a,b|a.total_cmp(b));
+ let lo=if lo.is_nan(){all[(len as f64*q0).floor() as usize]}else{lo};
+ let mut hi=if hi.is_nan(){all[((len as f64*q1).ceil()-1.0).max(0.0) as usize]}else{hi};
+ if hi<=lo{hi=lo+1.0;}let bw=(hi-lo)/160.0;let mut ym=0.0f64;
+ for k in 0..ns{let(s,e)=(off[k] as usize,off[k+1] as usize);let at=4+162*k;
+  hp_kde(t.add(s),v.add(s),e-s,lo,bw,sg,o[at..at+162].as_mut_ptr());
+  for &d in &o[at..at+160]{if d>ym{ym=d;}}}
+ o[0]=lo;o[1]=hi;o[2]=bw;o[3]=ym;}
+
 // ===== 흐름 화살표 · 질감 가중치 =====
 // k: [크기 배율,반지름,T,RLX, __C 1769..1790] · out: [수 개수, 좌표...]
 #[no_mangle] pub unsafe extern "C" fn hp_river_arrows(cent:*const f64,cs:*const f64,m:usize,start:*const f64,ids:*const f64,acc:*const f64,sea:*const f64,nc:usize,ni:usize,k:*const f64,out:*mut f64){
@@ -194,7 +207,6 @@ pub(crate) unsafe extern "C" fn hp_lake_temp(off:*const f64,adj:*const f64,ht:*c
 
 // ===== tile jitter (tangential noise displacement), in place =====
 pub(crate) static mut JIT: Vec<f64> = Vec::new();
-#[no_mangle] pub extern "C" fn hp_jitter_buf(n:usize)->*mut f64{unsafe{let b=&mut *std::ptr::addr_of_mut!(JIT);b.clear();b.resize(3*n,0.0);b.as_mut_ptr()}}
 #[no_mangle] pub extern "C" fn hp_jitter(level:f64,seed:f64){let s=seed as i64 as u32;let b=unsafe{&mut *std::ptr::addr_of_mut!(JIT)};
  let k=level*C[3];let a=C[7]/level;
  for p in b.chunks_exact_mut(3){let(x,y,z)=(p[0],p[1],p[2]);
@@ -476,3 +488,16 @@ pub(crate) unsafe extern "C" fn hp_plate_grid(rp:*const f64,len:usize,c:*const f
 #[no_mangle] pub unsafe extern "C" fn hp_floodplain_run(n:usize,k:usize,level:f64,out:*mut f64){
  let c=&*std::ptr::addr_of!(C);let p:[f64;10]=std::array::from_fn(|i|c[1417+i]);
  hp_rg_floodplain(n,k,p.as_ptr(),level,out);}
+
+#[cfg(test)]
+mod tests{
+ use super::hp_density;
+ #[test] fn density_range_and_stats(){
+  let t=[1.0,2.0,3.0,4.0,5.0,10.0,10.0];let off=[0.0,5.0,7.0];let mut o=[0.0;4+324];
+  unsafe{hp_density(t.as_ptr(),t.as_ptr(),off.as_ptr(),2,f64::NAN,f64::NAN,0.0,1.0,2.0,o.as_mut_ptr())}
+  assert_eq!((o[0],o[1],o[2]),(1.0,10.0,9.0/160.0));
+  assert_eq!((o[4+160],o[4+161]),(3.0,3.0));
+  assert!((o[4..164].iter().sum::<f64>()-1.0).abs()<1e-6);
+  assert!(o[3]>0.0);
+ }
+}

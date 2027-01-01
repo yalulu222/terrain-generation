@@ -13,3 +13,4 @@
 #[path="planet/tile_pack.rs"] mod tile_pack;
 #[path="planet/river_query.rs"] mod river_query;
 #[path="planet/mesh_buffers.rs"] mod mesh_buffers;
+#[cfg(feature="memstat")] #[path="planet/memstat.rs"] mod memstat;

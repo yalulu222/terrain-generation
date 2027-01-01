@@ -26,7 +26,7 @@ process.once('beforeExit',()=>{
 
   const res={};
   for(const m of ['','viewTemp','viewWet','viewRain','viewCur']){
-    ev('viewTemp=viewWet=viewRain=viewCur=false;'+(m?m+'=true':''));
+    ev("UI.view='"+(m?m.slice(4).toLowerCase():'terr')+"'");
     for(const i of set){ev('pick('+i+')');res[m+':'+i]=els.sel.innerHTML}
   }
   const got=crypto.createHash('md5').update(JSON.stringify(res)).digest('hex')+' panels '+Object.keys(res).length;
@@ -39,6 +39,7 @@ process.once('beforeExit',()=>{
   }
   const changed=held.filter(([,info,s,cl])=>snap(info)!==s||cl!==s).map(h=>h[0]);
 
+  const w=ev('planetService.getWorldSnapshot()');views(w,'snapshot',bad);structuredClone(w);
   console.log('tileinfo',got);
   console.log('독립성 검사: 타일',held.length,'· 뷰 참조',bad.length,'· 값 변화',changed.length);
   if(bad.length||changed.length){console.error(bad.slice(0,5),changed.slice(0,5));process.exitCode=1}

@@ -21,5 +21,7 @@
     var old=document.getElementById('threeLoadStatus');if(old)old.remove();
 
   var stage=document.getElementById('stage'),info=document.getElementById('info');
-  var CBL=null,BRL=null,showInfo=true,level=96,seed=Math.floor(Math.random()*100000),showPent=false,viewPlate=false,viewPlateType=false,viewCrust=false,viewBelt=false,viewHeat=false,viewTemp=false,viewStress=false,viewWet=false,viewRain=false,viewWind=false,viewBio=false,viewCur=false,showNames=false,showRiv=true,erode=true,jit=true,LAST=null,hl=null,showGrid=true,showBord=true,showFlow=false,AM=null,GL=null,BL=null,RM=null,CT=null,CK='';
+  var CBL=null,BRL=null,level=96,seed=Math.floor(Math.random()*100000),erode=true,jit=true,LAST=null,hl=null,AM=null,GL=null,BL=null,RM=null,CT=null,CK='';
+  // 화면 상태는 UI 한 곳에 둔다. view 는 'terr','plate',... 하나, env 는 바이옴 화면의 환경 지표(없으면 null)
+  var UI={view:'terr',env:null,relief:true,showPent:false,showRiv:true,showFlow:false,showGrid:true,showBord:true,showNames:false,showInfo:true};
 

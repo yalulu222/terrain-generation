@@ -2,8 +2,8 @@
   var WNF='float wtH(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float wtN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(wtH(i),wtH(i+vec3(1.,0.,0.)),f.x),mix(wtH(i+vec3(0.,1.,0.)),wtH(i+vec3(1.,1.,0.)),f.x),f.y),mix(mix(wtH(i+vec3(0.,0.,1.)),wtH(i+vec3(1.,0.,1.)),f.x),mix(wtH(i+vec3(0.,1.,1.)),wtH(i+vec3(1.,1.,1.)),f.x),f.y),f.z);}';
   var TXU={uOn:{value:1},uS:{value:11},uA:{value:1}},TXI=false,TXB=[1,2,3,4,4,4,5,2,4,2,6,5,8,8,7,7],   // biome -> texture: 1 snow 2 tundra/gravel 3 rock 4 forest 5 grass 6 sand 7 wetland 8 rainforest
       TXF="#ifdef USE_COLOR\n{vec3 txN=normalize(vTp);vec3 txW=pow(abs(txN),vec3(4.));txW/=txW.x+txW.y+txW.z;\nvec3 txP=txN*uS,txQ=TXR*(txN*uS*.41)+vec3(3.7,1.3,8.1);\nvec2 ua=txP.yz,ub=txP.zx,uc=txP.xy,a1=dFdx(ua),a2=dFdy(ua),b1=dFdx(ub),b2=dFdy(ub),c1=dFdx(uc),c2=dFdy(uc);\nvec2 va=txQ.yz,vb=txQ.zx,vc=txQ.xy,d1=dFdx(va),d2=dFdy(va),e1=dFdx(vb),e2=dFdy(vb),g1=dFdx(vc),g2=dFdy(vc);\nfloat txS=vWa.x+vWa.y+vWa.z+vWa.w+vWb.x+vWb.y+vWb.z+vWb.w;\nif(uOn>.5&&txS>.05){vec3 acc=vec3(0.);\n#define TXS(S) (textureGrad(S,ua,a1,a2).rgb*txW.x+textureGrad(S,ub,b1,b2).rgb*txW.y+textureGrad(S,uc,c1,c2).rgb*txW.z)\n#define TXQ(S) (textureGrad(S,va,d1,d2).rgb*txW.x+textureGrad(S,vb,e1,e2).rgb*txW.y+textureGrad(S,vc,g1,g2).rgb*txW.z)\n#define TXC(W,S) if(W>.03){acc+=W*((TXS(S)*2.-1.)*.7+(TXQ(S)*2.-1.)*.5);}\nTXC(vWa.x,uT0)\nTXC(vWa.y,uT1)\nTXC(vWa.z,uT2)\nTXC(vWa.w,uT3)\nTXC(vWb.x,uT4)\nTXC(vWb.y,uT5)\nTXC(vWb.z,uT6)\nTXC(vWb.w,uT7)\ndiffuseColor.rgb*=mix(vec3(1.),clamp(vec3(1.)+acc/txS,.3,2.),uA*min(1.,txS));}\nif(uOn>.5&&vWl>.02){vec3 wq=txN*uS*9.;diffuseColor.rgb*=mix(1.,.8+.4*(wtN(wq)*.6+wtN(wq*2.3+vec3(7.1))*.4),vWl);}}\n#endif";
-  function txOn(){return !(viewBio||viewPlate||viewPlateType||viewCrust||viewBelt||viewHeat||viewTemp||viewStress||viewWet||viewRain||viewWind||viewCur)}
-  function smoothView(){return viewTemp||viewWet||viewRain}
+  function txOn(vs){return vs.view==='terr'}
+  function smoothView(vs){return vs.view==='temp'||vs.view==='wet'||vs.view==='rain'}
   function txDom(T,t){return T.lk[t]?2:(T.kind[t]>=2?1:0)}
   function txClsAll(T,n){var I=new Float64Array(9*n),i,o,d,c,api=window.__hpRust,V=null;
     // 기후 저장소는 한 번만 선택하고, 타일마다 Rust 를 부르지 않고 바로 읽음
@@ -15,34 +15,30 @@
   // every tile corner takes the mean colour of the like tiles (land / sea / lake) that meet there, so biomes fade into each other instead of changing at the hex edge
   function smoothRing(col,nv,rs,tp,f,T,shore){return window.__hpRing(col,nv,rs,tp,f,function(t){return txDom(T,t)},shore)}
   // texture weights per vertex (8 classes in two vec4): a tile centre is pure, a corner is the mix of the textured tiles around it
-  function txWeights(geo,nt,n,K,rs,order,f){var api=window.__hpRust,m=f.length,c=rs[n],i,mem;
+  function txWeights(nt,n,K,rs,order,f){var api=window.__hpRust,m=f.length,c=rs[n],i,mem;
     var pk=api.hp_alloc_u8(n),pr=api.hp_alloc_u32(n+1),po=api.hp_alloc_u32(c),pf=api.hp_alloc_u32(3*m),pa=api.hp_alloc_u8(4*nt),pb=api.hp_alloc_u8(4*nt),pl=api.hp_alloc_u8(nt);
     mem=api.memory.buffer;new Uint8Array(mem,pk,n).set(K);new Uint32Array(mem,pr,n+1).set(rs);new Uint32Array(mem,po,c).set(order);var F=new Uint32Array(mem,pf,3*m);for(i=0;i<m;i++)F.set(f[i],3*i);
     api.hp_tx_weights(pk,pr,po,pf,m,n,nt,pa,pb,pl);mem=api.memory.buffer;
     var A=new Uint8Array(mem,pa,4*nt).slice(),B=new Uint8Array(mem,pb,4*nt).slice(),Lw=new Uint8Array(mem,pl,nt).slice();
     api.hp_free_u8(pk,n);api.hp_free_u32(pr,n+1);api.hp_free_u32(po,c);api.hp_free_u32(pf,3*m);api.hp_free_u8(pa,4*nt);api.hp_free_u8(pb,4*nt);api.hp_free_u8(pl,nt);
-    geo.setAttribute('aWa',new THREE.BufferAttribute(A,4,true));geo.setAttribute('aWb',new THREE.BufferAttribute(B,4,true));geo.setAttribute('aWl',new THREE.BufferAttribute(Lw,1,true))}
+    return [A,B,Lw]}
   function txInit(){if(TXI)return;TXI=true;var g=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1,THREE.RGBAFormat);g.needsUpdate=true;
     window.__TXD.forEach(function(u,k){var n='uT'+k;TXU[n]={value:g};var im=new Image();im.onload=function(){var x=new THREE.Texture(im);x.wrapS=x.wrapT=THREE.RepeatWrapping;x.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());x.needsUpdate=true;TXU[n].value=x;try{wake=performance.now()}catch(e){}};im.src=u})}
   function txMat(){var m=new THREE.MeshLambertMaterial({vertexColors:true});if(!(renderer&&renderer.capabilities.isWebGL2&&window.__TXD&&window.__TXD.length===8))return m;   // WebGL1 keeps the plain colours
-    txInit();TXU.uOn.value=txOn()?1:0;TXU.uS.value=level/ __C[1923];   // texture period ~7 tiles whatever the resolution
+    txInit();TXU.uOn.value=txOn(UI)?1:0;TXU.uS.value=level/ __C[1923];   // texture period ~7 tiles whatever the resolution
     m.onBeforeCompile=function(s){for(var k in TXU)s.uniforms[k]=TXU[k];
       s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aWa,aWb;attribute float aWl;varying float vWl;varying vec4 vWa,vWb;varying vec3 vTp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWa=aWa;vWb=aWb;vWl=aWl;vTp=position;');
       s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+WNF+'varying float vWl;varying vec4 vWa,vWb;varying vec3 vTp;uniform float uOn,uS,uA;uniform sampler2D uT0,uT1,uT2,uT3,uT4,uT5,uT6,uT7;\nconst mat3 TXR=mat3(vec3(0.81063,0.51453,-0.27955),vec3(-0.45636,0.85425,0.24897),vec3(0.36691,-0.07425,0.92729));').replace('#include <color_fragment>','#include <color_fragment>\n'+TXF)};
     return m}
-  function colOf(T,i,p,fs){return viewBelt?(T.ob&&T.ob[i]>.008?mx(hex(0xffe08a),hex(0xd9381e),Math.min(1,T.ob[i]/.09)):hex(T.kind[i]<2?0x1f3f57:0x77776f)):viewCrust?(T.cs&&T.cs[i]?hex(0xffe28a):(T.cc&&T.cc[i]>=0?crustCellColor(T.pl[i],T.cc[i]):hex(0x245b83))):(showPent&&fs.length===5)?C.pent:(viewPlate?plateCol(T.pl[i]):viewPlateType?(WORLD.pa[T.pl[i]].c?hex(0xd6a84b):hex(0x287fb8)):viewWet?humCol(T,i):viewRain?rainMapCol(T,i):viewCur?curBase(T,i):viewWind?windBase(T,i):viewBio?(window.__env?envCol(T,i,p):eco(T,i,bioCol(T,i,p))):viewStress?(T.vo&&T.vo[i]?hex(T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a):stressTile(T,i)):viewTemp?tempCol(T,i,p):viewHeat?rampTile(T,'ht',i,function(k){return Math.max(0,Math.min(1,T.ht[k]))},HS,false):tileCol(T,i,p));}
+  function colOf(vs,T,i,p,fs){var k=vs.view;return k==='belt'?(T.ob&&T.ob[i]>.008?mx(hex(0xffe08a),hex(0xd9381e),Math.min(1,T.ob[i]/.09)):hex(T.kind[i]<2?0x1f3f57:0x77776f)):k==='crust'?(T.cs&&T.cs[i]?hex(0xffe28a):(T.cc&&T.cc[i]>=0?crustCellColor(T.pl[i],T.cc[i]):hex(0x245b83))):(vs.showPent&&fs.length===5)?C.pent:(k==='plate'?plateCol(T.pl[i]):k==='plateType'?(T.world.plates[T.pl[i]].c?hex(0xd6a84b):hex(0x287fb8)):k==='wet'?humCol(T,i):k==='rain'?rainMapCol(T,i):k==='cur'?curBase(T,i):k==='wind'?windBase(T,i):k==='bio'?(vs.env?envCol(vs.env,T,i,p):eco(T,i,bioCol(T,i,p))):k==='stress'?(T.vo&&T.vo[i]?hex(T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a):stressTile(T,i)):k==='temp'?tempCol(T,i,p):k==='heat'?rampTile(T,'ht',i,function(k){return Math.max(0,Math.min(1,T.ht[k]))},HS,false):tileCol(T,i,p));}
 
   // ---------- density plots: smoothed histogram (Gaussian kernel on 160 bins) of the value an overlay shows, land and sea as separate curves (each integrates to 1) ----------
   function kdeVals(T,pred,fn){var a=[],i,n=T.vv.length,x;for(i=0;i<n;i++)if(pred(i)){x=fn(i);if(isFinite(x))a.push(x)}return a}
   function kdeFmt(x){var a=Math.abs(x);return a>=1000?Math.round(x).toLocaleString('ko-KR'):a>=100?Math.round(x)+'':a>=10?x.toFixed(1):x.toFixed(2)}
-  function kdePlot(key,title,unit,sets,o){var T=LAST&&LAST.T;if(!T||!T.vv)return '';T.kd=T.kd||{};var ck=key+'|'+G.wet+'|'+G.tmp;if(T.kd[ck])return T.kd[ck];o=o||{};
-    var f=o.f||function(x){return x},fi=o.fi||function(x){return x},B=160,W=300,H=64,all=[],lo,hi,i,j;
-    sets=sets.map(function(s){var v=s.v(T),t=v.map(f);t.forEach(function(x){all.push(x)});return {n:s.n,c:s.c,v:v,t:t}}).filter(function(s){return s.v.length});
-    if(!all.length)return '';all.sort(function(a,b){return a-b});
-    lo=o.lo!=null?f(o.lo):all[Math.floor(all.length* __C[1924])];hi=o.hi!=null?f(o.hi):all[Math.max(0,Math.ceil(all.length* __C[1925])-1)];if(hi<=lo)hi=lo+1;
-    var bw=(hi-lo)/B,sg= __C[1926],ym=0;
-    sets.forEach(function(s){var n=s.v.length,r=rustF64('hp_kde',[s.t,s.v],162,function(f,p,o){f(p[0],p[1],n,lo,bw,sg,o)});
-      s.d=r.subarray(0,B);for(i=0;i<B;i++)if(s.d[i]>ym)ym=s.d[i];s.med=r[160];s.mean=r[161]});
+  function kdePlot(key,title,unit,sets,o){o=o||{};
+    var D=planetService.getDensity(key,{lo:o.lo,hi:o.hi,sqrt:o.f===Math.sqrt});if(!D)return '';
+    var f=o.f||function(x){return x},fi=o.fi||function(x){return x},B=160,W=300,H=64,i,lo=D.lo,hi=D.hi,bw=D.bw,ym=D.ym;
+    sets=D.sets.map(function(s){return {n:sets[s.k].n,c:sets[s.k].c,d:s.d,med:s.med,mean:s.mean}});
     var X=function(t){return 4+(t-lo)/(hi-lo)*(W-8)},g='<svg viewBox="0 0 '+W+' '+(H+14)+'" width="100%" style="max-width:330px;display:block;margin-top:3px">';
     (o.mark||[]).forEach(function(m){var x=X(f(m[0]));if(x>4&&x<W-4)g+='<line x1="'+x+'" x2="'+x+'" y1="2" y2="'+H+'" stroke="#999" stroke-width=".6"/><text x="'+(x+2)+'" y="9" font-size="8" fill="#aaa">'+m[1]+'</text>'});
     sets.forEach(function(s){var p='M4 '+H,x;for(i=0;i<B;i++)p+=' L'+X(lo+(i+ __C[1927])*bw).toFixed(1)+' '+(H-s.d[i]/ym*(H-6)).toFixed(1);p+=' L'+(W-4)+' '+H+' Z';
@@ -54,10 +50,10 @@
   var KL='#7fd36b',KS='#4aa8ff';
   function kL(T){return function(i){return T.kind[i]>1&&!T.lk[i]}}
   function kS(T){return function(i){return T.kind[i]<2&&!T.lk[i]}}
-  function kLS(name,fn){return [{n:'육지',c:KL,v:function(T){return kdeVals(T,kL(T),fn(T))}},{n:'바다',c:KS,v:function(T){return kdeVals(T,kS(T),fn(T))}}]}
+  var LS=[{n:'육지',c:KL},{n:'바다',c:KS}],L1=[{n:'육지',c:KL}];
   function KD(fn){try{return fn()}catch(e){return ''}}
-  function denHeat(){return kdePlot('hh','행성 높이 (육지·바다)','상대 높이 0~1',kLS('',function(T){return function(i){return T.ht[i]}}),{mark:[[sea,'해수면']]})
-    +kdePlot('hm','육지 해발고도','m',[{n:'육지',c:KL,v:function(T){return kdeVals(T,kL(T),function(i){return elevM(T,T.ht[i])})}}],{lo:0,mark:[[200,'구릉'],[700,'고지'],[2000,'산악'],[4500,'설봉']]})}
+  function denHeat(){return kdePlot('hh','행성 높이 (육지·바다)','상대 높이 0~1',LS,{mark:[[LAST?LAST.T.world.sea:0,'해수면']]})
+    +kdePlot('hm','육지 해발고도','m',L1,{lo:0,mark:[[200,'구릉'],[700,'고지'],[2000,'산악'],[4500,'설봉']]})}
   // v29: five land classes by elevation (m), measured per crust cell
   var LC5=[['평야',200,'#8fbf6a'],['구릉',700,'#c9c36a'],['고지',2000,'#c9955a'],['산악',4500,'#9a8578'],['고산 설봉', __C[1928],'#eef3f7']];
   function lc5(T,i){var m=elevM(T,T.ht[i]),k=0;while(m>=LC5[k][1])k++;return k}
@@ -68,7 +64,7 @@
       all.n+=sum;c.forEach(function(x,k){all.c[k]+=x});
       if(sum>=300)lands.push({id:id2,name:T.linfo&&T.linfo[id2]?T.linfo[id2].name:'작은 섬',n:sum,c:c})}
     return {all:all,lands:lands.sort(function(a,b){return b.n-a.n})}}
-  function denLand(){var T=LAST&&LAST.T;if(!T||!T.vv)return '';var D=window.__hpLD=landDist(T);
+  function denLand(){var D=planetService.getLandStats();if(!D)return '';window.__hpLD=D;
     function row(name,r){return '<tr><td style="text-align:left">'+name+'</td><td>'+r.n+'</td>'+r.c.map(function(c){return '<td>'+(r.n?Math.round(c*100/r.n):0)+'</td>'}).join('')+'</tr>'}
     return '<div style="font-size:11px;margin-top:6px;max-height:190px;overflow:auto"><b>대륙별 지형 분포 (%)</b><table style="border-collapse:collapse;text-align:right;width:100%"><tr><th>대륙</th><th>타일</th>'+
       LC5.map(function(q){return '<th style="color:'+q[2]+'">'+q[0]+'</th>'}).join('')+'</tr>'+row('전체',D.all)+
@@ -76,17 +72,17 @@
   // Pull each connected continent's height distribution toward a shared target.
   // The remap is monotonic inside a continent, so high/low order (and drainage direction) is kept.
   
-  function denStress(){var bar=function(n,c){return '<div style="font-size:11px">'+n+' 약<span style="display:inline-block;width:110px;height:8px;margin:0 4px;background:linear-gradient(90deg,'+c+')"></span>강</div>'};return bar('압축','#24323d,#6b4a24 12%,#c9701c 38%,#ffc21f 68%,#fffbd0')+bar('확장','#24323d,#46307a 12%,#8e3fc4 38%,#e56be0 68%,#ffe0fb')+kdePlot('st','지각 응력 (응력 있는 타일만)','− 확장 · + 압축',kLS('',function(T){return function(i){return Math.abs(T.st[i])>=.01?T.st[i]:NaN}}),{mark:[[0,'0']]})}
-  function denWind(){return kdePlot('wd','풍속','상대값',kLS('',function(T){return function(i){var w=T.wd[i];return w?Math.hypot(w[0],w[1],w[2]):NaN}}))}
-  function denCur(){return kdePlot('cu','해류 성질','− 한류 · + 난류',[{n:'바다',c:KS,v:function(T){return kdeVals(T,kS(T),function(i){return T.cu[i]})}}],{mark:[[0,'0']]})
-    +(LAST.T.sst?kdePlot('ss','해수면 수온','°C',[{n:'바다',c:'#ff9a5a',v:function(T){return kdeVals(T,kS(T),function(i){return T.sst[i]>-50?T.sst[i]:NaN})}}],{mark:[[0,'0°C']]}):'')}
-  function denWet(){return kdePlot('hu','대기 수증기','1 = 열대 해상',kLS('',function(T){var h=humField(T);return function(i){return h[i]}}))}
-  function denRain(){return kdePlot('rn','연 강수량','mm, √ 눈금',kLS('',function(T){var r=rainField(T);return function(i){return r[i]}}),{lo:0,f:Math.sqrt,fi:function(x){return x*x},mark:[[250,'건조'],[1000,'습윤'],[2500,'다우']]})}
-  function denBio(){return kdePlot('bt','육지 연평균 기온','°C',[{n:'육지',c:'#ff9a5a',v:function(T){return kdeVals(T,kL(T),function(i){return climate(T,i,T.vv[i]).t})}}],{mark:[[0,'0°C'],[18,'열대']]})
-    +kdePlot('bm','수분충족률 (실제/잠재 증발산)','%',[{n:'육지',c:KL,v:function(T){return kdeVals(T,kL(T),function(i){return climate(T,i,T.vv[i]).mi*100})}}],{lo:0,hi:100,mark:[[42,'숲 한계']]})}
+  function denStress(){var bar=function(n,c){return '<div style="font-size:11px">'+n+' 약<span style="display:inline-block;width:110px;height:8px;margin:0 4px;background:linear-gradient(90deg,'+c+')"></span>강</div>'};return bar('압축','#24323d,#6b4a24 12%,#c9701c 38%,#ffc21f 68%,#fffbd0')+bar('확장','#24323d,#46307a 12%,#8e3fc4 38%,#e56be0 68%,#ffe0fb')+kdePlot('st','지각 응력 (응력 있는 타일만)','− 확장 · + 압축',LS,{mark:[[0,'0']]})}
+  function denWind(){return kdePlot('wd','풍속','상대값',LS)}
+  function denCur(){return kdePlot('cu','해류 성질','− 한류 · + 난류',[{n:'바다',c:KS}],{mark:[[0,'0']]})
+    +kdePlot('ss','해수면 수온','°C',[{n:'바다',c:'#ff9a5a'}],{mark:[[0,'0°C']]})}
+  function denWet(){return kdePlot('hu','대기 수증기','1 = 열대 해상',LS)}
+  function denRain(){return kdePlot('rn','연 강수량','mm, √ 눈금',LS,{lo:0,f:Math.sqrt,fi:function(x){return x*x},mark:[[250,'건조'],[1000,'습윤'],[2500,'다우']]})}
+  function denBio(){return kdePlot('bt','육지 연평균 기온','°C',[{n:'육지',c:'#ff9a5a'}],{mark:[[0,'0°C'],[18,'열대']]})
+    +kdePlot('bm','수분충족률 (실제/잠재 증발산)','%',L1,{lo:0,hi:100,mark:[[42,'숲 한계']]})}
   function setInfo(){
-    if(RM)RM.visible=!!(LAST&&LAST.carve)&&!viewBio;if(BRL)BRL.visible=viewBio&&riverVisible();if(AM)AM.visible=showFlow&&riverVisible()&&!viewBio;
-    document.getElementById('info').style.display=showInfo?'':'none';if(mapOpen)drawMap();var tx=(viewPlateType?'<span style="color:#d6a84b">■ 대륙판</span> · <span style="color:#55a9df">■ 해양판</span> · 대륙판 '+WORLD.pa.filter(function(p){return p.c}).length+'개 / 해양판 '+WORLD.pa.filter(function(p){return !p.c}).length+'개 · 타일을 누르면 판 번호와 종류를 확인할 수 있어요':(viewCrust?'<span style="color:#ffe28a">■ 지각 핵</span> · 색상별 = 핵에서 확장된 선택 지각 셀 · 파랑 = 해양판':''))+(viewWind?'줄무늬: 바람 흐름 · 주황은 동쪽으로, 하늘색은 서쪽으로 · 밝을수록 강해요':'')+(viewTemp?tempLegend():'')+(viewWet?humLegend():'')+(viewRain?rainLegend():'')+(viewBio&&window.__env?envLegend():viewBio?(function(h){return h?'<details style="pointer-events:auto"'+(window.__f_bl?' open':'')+' ontoggle="window.__f_bl=this.open"><summary style="cursor:pointer">바이옴 비율</summary>'+h+'</details>':''})(LAST.biomeLegendHtml||(LAST.biomeLegendHtml=bioLegend())):'')+(viewCur?'줄무늬: 해류 흐름 · 주황은 난류(극 쪽), 파랑은 한류(적도 쪽) · 밝을수록 강해요':'');tx+=KD(function(){return (function(h){return h?'<details style="pointer-events:auto"'+(window.__f_dn?' open':'')+' ontoggle="window.__f_dn=this.open"><summary style="cursor:pointer">📈 분포 그래프</summary>'+h+'</details>':''})((viewHeat?denLand()+denHeat():'')+(viewStress?denStress():'')+(viewWind?denWind():'')+(viewCur?denCur():'')+(viewWet?denWet():'')+(viewRain?denRain():'')+(viewBio&&!window.__env?(LAST.densityHtml||(LAST.densityHtml=denBio())):''))});info.innerHTML=tx||'<span class="mini">지형 생성 · 맵 #'+seed+' · '+(10*level*level+2).toLocaleString('ko-KR')+'개</span>';}
+    if(RM)RM.visible=!!(LAST&&LAST.carve)&&UI.view!=='bio';if(BRL)BRL.visible=UI.view==='bio'&&riverVisible();if(AM)AM.visible=UI.showFlow&&riverVisible()&&UI.view!=='bio';
+    document.getElementById('info').style.display=UI.showInfo?'':'none';if(mapOpen)drawMap();var tx=(UI.view==='plateType'?'<span style="color:#d6a84b">■ 대륙판</span> · <span style="color:#55a9df">■ 해양판</span> · 대륙판 '+planetService.getPlateCounts().land+'개 / 해양판 '+planetService.getPlateCounts().ocean+'개 · 타일을 누르면 판 번호와 종류를 확인할 수 있어요':(UI.view==='crust'?'<span style="color:#ffe28a">■ 지각 핵</span> · 색상별 = 핵에서 확장된 선택 지각 셀 · 파랑 = 해양판':''))+(UI.view==='wind'?'줄무늬: 바람 흐름 · 주황은 동쪽으로, 하늘색은 서쪽으로 · 밝을수록 강해요':'')+(UI.view==='temp'?tempLegend():'')+(UI.view==='wet'?humLegend():'')+(UI.view==='rain'?rainLegend():'')+(UI.view==='bio'&&UI.env?envLegend():UI.view==='bio'?(function(h){return h?'<details style="pointer-events:auto"'+(window.__f_bl?' open':'')+' ontoggle="window.__f_bl=this.open"><summary style="cursor:pointer">바이옴 비율</summary>'+h+'</details>':''})(LAST.biomeLegendHtml||(LAST.biomeLegendHtml=bioLegend())):'')+(UI.view==='cur'?'줄무늬: 해류 흐름 · 주황은 난류(극 쪽), 파랑은 한류(적도 쪽) · 밝을수록 강해요':'');tx+=KD(function(){return (function(h){return h?'<details style="pointer-events:auto"'+(window.__f_dn?' open':'')+' ontoggle="window.__f_dn=this.open"><summary style="cursor:pointer">📈 분포 그래프</summary>'+h+'</details>':''})((UI.view==='heat'?denLand()+denHeat():'')+(UI.view==='stress'?denStress():'')+(UI.view==='wind'?denWind():'')+(UI.view==='cur'?denCur():'')+(UI.view==='wet'?denWet():'')+(UI.view==='rain'?denRain():'')+(UI.view==='bio'&&!UI.env?(LAST.densityHtml||(LAST.densityHtml=denBio())):''))});info.innerHTML=tx||'<span class="mini">지형 생성 · 맵 #'+seed+' · '+(10*level*level+2).toLocaleString('ko-KR')+'개</span>';}
   // rivers / grid / borders fade in after the ripple instead of popping up
   var fadeToken=0;
   function fadeIn(){var token=++fadeToken,ms=[];globe.children.forEach(function(o,k){if(k>0&&o.material){ms.push([o.material,o.material.opacity,o.material.transparent]);o.material.transparent=true;o.material.opacity=0}});

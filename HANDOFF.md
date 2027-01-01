@@ -12,7 +12,7 @@
 2. WASM 의존성 조사: 완료 (클릭·화면 전환 빈도는 미실측)
 3. 진행 중
    1. 렌더러 재업로드 버그: 수정 완료, **브라우저 확인 대기**
-   2. `PlanetService` 도입: **진행 중**. `getTileInfo()` 완료(브라우저 확인됨). `getLayer()` 완료: Node 에서 색 23상태·정보창·해시 일치, **브라우저 재확인 대기**. 남음: `getWorldSnapshot()`, `generate()`
+   2. `PlanetService` 도입: **진행 중**. `getTileInfo()` 완료(브라우저 확인됨). `getLayer()` 완료: Node 에서 색 23상태·정보창·해시 일치, 브라우저 확인됨. `getWorldSnapshot()` 은 **진행 중**: `pick()` 이 `LAST.T` 대신 복사본을 씀(브라우저 확인됨). 범례 통계 3종은 서비스 조회로 이전(`getBiomeStats`, `getClimateReport`, `getLandStats`, **브라우저 확인 대기**). 남음: 분포 그래프(`kdePlot`, `denCur`), 지도·물감 지구본(`drawMap`, `paintSync`), `selMesh()` 등의 메시 의존성, `generate()`
       - `getLayer()` 는 색 전용 경로만 담당. 메시 재생성 색은 `buildNow()` 에 있으며 `generate()` 단계 대상
       - 화면 상태(`viewTemp` 등, `showPent`, `__env`)를 아직 전역에서 읽음. Worker 전에 요청 값으로 넘겨야 함
       - WASM 을 읽는 기존 헬퍼는 색칠 코드도 써서 제자리에 둠. Worker 이전 때 함께 옮겨야 함
@@ -29,8 +29,11 @@ Base64 방식은 당장 없애지 않는다. 직접 `.wasm` 로딩과 비교한 
 ## 빌드와 검증
 ```sh
 node tools/build-wasm.js --verify   # planet 빌드 + base64 반영 + 해시 6종 비교
+node tools/test.js [quick|full]     # 통합 검사 (기본: 해시·범례·정보창, full: 색 23상태 추가)
+cargo test --release -p planet     # Rust 네이티브 테스트 (분포 계산)
 node tools/gen-node.js .            # 생성만 실행
 node tools/check-colors.js         # 화면별 색 배열 23상태 바이트 비교 (약 1~2분, --dump 폴더 로 원본 저장)
+node tools/check-legends.js        # 범례 통계 HTML 3종 비교
 node tools/check-tileinfo.js       # 정보창 5,795개 비교 + TileInfo 독립성 검사 (일부러 바꾼 경우에만 --update)
 ```
 Ubuntu 24.04 컨테이너에 Rust 가 없을 때:
@@ -66,3 +69,12 @@ export PATH=/usr/lib/rust-1.97/bin:$PATH
 - 타일 클릭 정보창: 육지·바다·호수·강 × 기본·기온·수증기·강수·해류 화면
 - 판·기온·강수 화면 전환 시 색이 바로 바뀌는지, 기본 화면 복귀
 - 시드 변경 시 지형·음영·강 갱신
+
+## 2027-01-01 아키텍처 보고서 후속
+- 완료: P0-1(4개 WASM 재빌드, test.js full, cargo test, check-scenarios), P0-2(GPU 버퍼), `buildNow()` → `releaseScene` / `generateWorld` / `presentWorld`, 미사용 JS 선언·브리지 4개·Rust export 4개 삭제
+- 보고서 정정: `__hpRing`, `WaterAccess` 는 사용 중
+- 남음: `terrain()`·`bioMap()` 의 전역 의존 제거(P0-3), PlanetService 나머지(`selMesh`, `riverTris`, `riverRibbon`)(P0-4), ES Modules, Worker, static mut, 모듈 분리, P2
+- P0-3 일부: 생성·조회·색 코드는 `WC`(WorldConfig)만 읽음 (`tools/check-config.js`). 남음: DV·CHG·__C 포함, 캐시와 `sea`·`WORLD` 전역 제거
+- P0-4 추가: 타일 고르기·선택 메시·지도 픽셀·지도 강을 PlanetService 로 이전 (`pickTile`, `getTileMesh`, `renderMap`, `getMapRivers`, 검사 `tools/check-pick-map.js`). 남음: `riverTris`·`riverRibbon`·`meshBuffers` 이후의 메시 조립, 범례·분포의 `LAST` 직접 참조
+- P0-4 추가: 메시 조립을 `buildMeshData()` 로 분리 (`presentWorld` 는 THREE 객체·DOM 만), 검사 `tools/check-mesh.js`. 남음: `buildMeshData` 의 화면 상태 인자화, `recolor` 의 `computeLayer` 전역 읽기, 서비스 비동기화 → Worker
+- 미확인: 192단계 해시(`check-scenarios.js --all`), 실제 브라우저 화면

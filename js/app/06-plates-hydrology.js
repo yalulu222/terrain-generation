@@ -20,16 +20,8 @@
   // Geometry and adjacency are invariant across seeds; retain them instead of rebuilding maps/edge keys.
   var WORLD_TOPO=null;
   var TILE_GRAPH_CACHE=null,CORNER_GRAPH_CACHE=null;
-  function tileGraph(v,f,vf){
-    var graphKey=v.length+':'+f.length;
-    if(!window.__hpTileGraph)throw new Error('tileGraph: Rust 커널을 쓸 수 없음');
-    if(!TILE_GRAPH_CACHE||TILE_GRAPH_CACHE.key!==graphKey)TILE_GRAPH_CACHE={key:graphKey,nb:window.__hpTileGraph(v.length,f)};return TILE_GRAPH_CACHE.nb
-  }
-  function cornerGraph(f,K,n){
-    var graphKey=n+':'+K;
-    if(!window.__hpCornerGraph)throw new Error('cornerGraph: Rust 커널을 쓸 수 없음');
-    if(!CORNER_GRAPH_CACHE||CORNER_GRAPH_CACHE.key!==graphKey)CORNER_GRAPH_CACHE={key:graphKey,cn:window.__hpCornerGraph(f,n)};return CORNER_GRAPH_CACHE.cn
-  }
+  
+  
 
 
   // ---------- hydrology data classes (used by the generator) ----------

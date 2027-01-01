@@ -18,7 +18,7 @@
       sp.userData.bw=.32*sc;sp.userData.bh=.072*sc;sp.scale.set(.32*sc,.072*sc,1);sp.position.set(p[0]*1.03,p[1]*1.03,p[2]*1.03);sp.userData.kind=qq[1];seaG.add(sp)});
     updNames()}
   
-  function bioLegend(){var i,o=[],S=planetService.getBiomeStats(),C=S.counts,L=S.total;
+  function bioLegend(){var i,o=[],S=planetService.getBiomeStats(planetService.getWorldId()),C=S.counts,L=S.total;
     var pc=function(k){return L?C[k]*100/L:0},bar=pc(0)+pc(9)+pc(10),poor=pc(1)+pc(2)+pc(6);for(i=0;i<BIO.length;i++)o.push(i);if(L)o.sort(function(x,y){return C[y]-C[x]});   // biggest first
     return '<div style="display:flex;flex-wrap:wrap;gap:2px 8px;max-width:330px;font-size:11px;margin-top:4px">'+o.map(function(k){var b=BIO[k];return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;background:#'+('00000'+b[2].toString(16)).slice(-6)+'"></i>'+b[0]+(L?' '+pc(k).toFixed(1)+'%':'')+'</span>'}).join('')+'</div>'
       +(L?'<div style="font-size:11px;margin-top:4px">불모지(빙원·사막) <b>'+bar.toFixed(0)+'%</b> · 척박지(툰드라·고산·스텝) <b>'+poor.toFixed(0)+'%</b>'+(bar>18?' · 불모지 많음 → 습도↑':bar<8?' · 불모지 적음 → 습도↓':' · 적정')+'</div>':'')}
@@ -30,7 +30,8 @@
 
 
   // ---------- tectonic world: plates grown on a fixed fine grid, everything else is a function of position ----------
-  var WORLD={seed:null},PLATES=null;
+  // PlateStageCache: 판·저해상도 격자 단계의 캐시. 월드 데이터(WorldSnapshot)가 아님
+  var PlateStageCache={seed:null},PLATES=null;
   
   // domain warp: plate borders stop following the reference grid and become organic
   
@@ -66,7 +67,7 @@
   var RF={api:null,W:null,pIn:0,pQ:0,pOut:0};
   
   function rfSync(api,W){
-    if(api!==window.__hpRust||W!==WORLD)throw new Error('rfSync: 판 데이터가 없는 인스턴스');
+    if(api!==window.__hpRust||W!==PlateStageCache)throw new Error('rfSync: 판 데이터가 없는 인스턴스');
     api.hp_plate_grid_apply();api.hp_fw_from_plates(W.m);
     api.hp_fw_nplate(W.pa.length);RF.W=W;
   }

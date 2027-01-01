@@ -12,14 +12,14 @@
   // disappears), colours blended softly inside a land mass or inside the sea, hard at the shore. Land gets a soft relief shading.
   // river curves for the painted globe and the flat map: points from Rust, strokes on the canvas
   function strokeMapRivers(g,wScale,project){
-    var M=planetService.getMapRivers(wScale,UI.view==='bio'),at=0;
+    var M=planetService.getMapRivers(planetService.getWorldId(),wScale,UI.view==='bio'),at=0;
     if(!M)return;var R=M.points;
     M.lengths.forEach(function(end){var k,prevLon=null,prevXY=null;
       for(k=0;k<end;k++,at+=3){var lo=R[at],xy=project(lo,R[at+1]);
         if(prevXY&&Math.abs(lo-prevLon)<Math.PI){g.lineWidth=R[at+2];g.beginPath();g.moveTo(prevXY[0],prevXY[1]);g.lineTo(xy[0],xy[1]);g.stroke()}
         prevLon=lo;prevXY=xy}})}
   function mapImage(RS,eq){
-    var W=eq?eq:Math.round(mW*RS),Hh=eq?eq/2:Math.round(mH*RS),vs=makeViewState(),rgba=planetService.renderMap({width:W,height:Hh,equirect:!!eq,shade:mapShadeOn(vs),view:vs});
+    var W=eq?eq:Math.round(mW*RS),Hh=eq?eq/2:Math.round(mH*RS),vs=makeViewState(),rgba=planetService.renderMap(planetService.getWorldId(),{width:W,height:Hh,equirect:!!eq,shade:mapShadeOn(vs),view:vs});
     var cv=document.createElement('canvas');cv.width=W;cv.height=Hh;var oc=cv.getContext('2d'),img=oc.createImageData(W,Hh);
     img.data.set(rgba);oc.putImageData(img,0,0);
     return cv}
@@ -28,7 +28,7 @@
     if(paintMesh){globe.remove(paintMesh);paintMesh.material.map.dispose();paintMesh.material.dispose();paintMesh.geometry.dispose();paintMesh=null}
     globe.children.forEach(function(o){if(o.userData.paintHid){o.visible=true;o.userData.paintHid=false}});
     if(!paintOn)return;
-    var S=planetService.getWorldSnapshot(),W=2048,PI=Math.PI,cv=mapImage(1,W),g=cv.getContext('2d');
+    var S=planetService.getWorldSnapshot(planetService.getWorldId()),W=2048,PI=Math.PI,cv=mapImage(1,W),g=cv.getContext('2d');
     if(riverVisible()&&S.rivers.length){g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgb(36,86,132)';g.globalAlpha=.88;
       strokeMapRivers(g,W/1400,function(lo,la){return [(lo+PI)/(2*PI)*W,(.5-la/PI)*W/2]});
       g.globalAlpha=1}
@@ -38,7 +38,7 @@
   function paintLater(){if(paintOn)setTimeout(paintSync,30)}
   document.getElementById('paint').addEventListener('click',function(){paintOn=!paintOn;this.classList.toggle('on',paintOn);paintSync()});
   function drawMap(){if(!mapOpen||!LAST||animating)return;
-    placeMap();var ctx=mapC.getContext('2d'),S=planetService.getWorldSnapshot(),PI=Math.PI,k;
+    placeMap();var ctx=mapC.getContext('2d'),S=planetService.getWorldSnapshot(planetService.getWorldId()),PI=Math.PI,k;
     ctx.setTransform(mD,0,0,mD,0,0);ctx.clearRect(0,0,mW,mH);
     ctx.save();ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2,mH/2,0,0,2*PI);ctx.clip();
     ctx.fillStyle='#0a1218';ctx.fillRect(0,0,mW,mH);

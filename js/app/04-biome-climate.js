@@ -7,11 +7,11 @@
   
   // Each tile receives one direct climate/soil/hydrology classification; no neighbor voting or morphological cleanup.
   // tile data that no longer changes after generation is kept in the Rust store (slots 28-36); re-sent only for another world
-  var tileOwner=null,tileAdj=0;
-  function tileStore(T,v,nb){if(tileOwner===T)return tileAdj;var api=window.__hpRust,n=v.length,v3=new Float64Array(3*n),i;
+  var tileOwner=0,tileAdj=0;
+  function tileStore(T,v,nb){if(tileOwner===T.world.id)return tileAdj;var api=window.__hpRust,n=v.length,v3=new Float64Array(3*n),i;
     for(i=0;i<n;i++){v3.set(v[i],3*i)}
     var p=api.hp_alloc_f64(3*n);new Float64Array(api.memory.buffer,p,3*n).set(v3);api.hp_store_set(28,p,3*n);api.hp_free_f64(p,3*n);
-    tileOwner=T;return tileAdj=api.hp_store_len(8)}
+    tileOwner=T.world.id;return tileAdj=api.hp_store_len(8)}
   function bioMap(T,v,f,vf){var n=v.length,b=new Int8Array(n).fill(-1),nb=[],i;
     if(T.nbr)nb=T.nbr;else for(i=0;i<n;i++){var o={};vf[i].forEach(function(q){f[q].forEach(function(j){if(j!==i)o[j]=1})});nb.push(Object.keys(o).map(Number))}
     T.bnb=nb;if(!T.nbr)T.nbr=nb;T.clm=new Array(n);T.ca=window.__hpOwn(new Float32Array(n));T.cd=window.__hpOwn(new Float32Array(n).fill(9));
@@ -125,7 +125,7 @@
     var R=rustF64('hp_report',[land],30,function(f,p,o){f(p[0],n0,o)}),n=R[0]||1,key='p aet pet sw q sf rc mi run wl fl res dS'.split(' '),S={},g=function(k){return Math.round(S[k]/n)};
     key.forEach(function(k,j){S[k]=R[5+j]});
     return {p:g('p'),p10:Math.round(R[1]),p50:Math.round(R[2]),p90:Math.round(R[3]),aet:g('aet'),pet:g('pet'),sw:g('sw'),q:g('q'),sf:g('sf'),rc:g('rc'),dS:g('dS'),mi:Math.round(100*S.mi/n),run:(S.run/n).toFixed(1),wl:(S.wl/n).toFixed(2),fl:(S.fl/n).toFixed(2),res:R[4].toFixed(2),mq:Array.from(R.subarray(18,30),function(x){return Math.round(x/n)})}}
-  function reportHtml(){var r=planetService.getClimateReport();return '<div style="font-size:11px;max-width:300px">전 지구 육지 평균 강수 '+r.p+'mm (p10 '+r.p10+' · p50 '+r.p50+' · p90 '+r.p90+')<br>증발산 실제 '+r.aet+' / 잠재 '+r.pet+'mm<br>토양 저장 '+r.sw+'mm · 저장 변화 '+r.dS+'mm<br>유출 '+r.q+'mm (지표 '+r.sf+') · 지하수 보충 '+r.rc+'mm<br>월별 유출 '+r.mq.join(' ')+'<br>수분충족 '+r.mi+'% · 연속 건기 '+r.run+'개월<br>과습 '+r.wl+' · 범람 '+r.fl+'<br>최대 물수지 잔차 '+r.res+'mm</div>'}
+  function reportHtml(){var r=planetService.getClimateReport(planetService.getWorldId());return '<div style="font-size:11px;max-width:300px">전 지구 육지 평균 강수 '+r.p+'mm (p10 '+r.p10+' · p50 '+r.p50+' · p90 '+r.p90+')<br>증발산 실제 '+r.aet+' / 잠재 '+r.pet+'mm<br>토양 저장 '+r.sw+'mm · 저장 변화 '+r.dS+'mm<br>유출 '+r.q+'mm (지표 '+r.sf+') · 지하수 보충 '+r.rc+'mm<br>월별 유출 '+r.mq.join(' ')+'<br>수분충족 '+r.mi+'% · 연속 건기 '+r.run+'개월<br>과습 '+r.wl+' · 범람 '+r.fl+'<br>최대 물수지 잔차 '+r.res+'mm</div>'}
   var ENV={mi:['수분충족',0,1,function(c){return c.mi},'부족','충분'],ai:['강수÷증발',0,2,function(c){return c.ai},'건조','습윤'],A:['계절 기온차',0,60,function(c){return 2*c.A},'0°C','60°C'],s:['비 시기',-1,1,function(c){return c.s},'겨울 집중','여름 집중'],dry:['연속 건기',0,12,function(c){return c.run},'0개월','12개월'],fire:['산불',0,1,function(c){return c.fire},'낮음','높음'],res:['물수지 잔차',0,5,function(c){return Math.abs(c.res)},'0mm','5mm'],burn:['화재 이력(100년)',0,12,function(c,T,i){return fireSim(T).cnt[i]},'0회','12회+'],cover:['식생 피복',0,1,function(c,T,i){return fireSim(T).cov[i]},'적음','많음'],gs:['지하수 저장',0,200,function(c){return c.gs},'0mm','200mm'],q:['연 유출',0,800,function(c){return c.q},'0mm','800mm'],fl:['하천 범람',0,1,function(c){return c.fl},'낮음','높음'],fuel:['식생 연료',0,1,function(c){return c.fuel},'적음','많음'],wl:['토양 과습',0,.5,function(c){return c.wl},'낮음','높음'],tx:['토양 입도',0,1,function(c){return c.tx},'모래','점토'],Tc:['최한월',-40,30,function(c){return c.Tc},'-40°C','30°C'],Tw:['최난월',-10,40,function(c){return c.Tw},'-10°C','40°C']},ENVC=[0x2c3e8f,0x2fa4a9,0xe8e27a,0xd9482b];
   function envCol(env,T,i,p){if(T.kind[i]<2||T.lk[i])return bioCol(T,i,p);var k0=env,wet=k0==='mi'||k0==='ai',c0=climate(T,i,p);if(wet&&c0.pet<150)return hex(0x8c9199);var q=ENV[k0],x=Math.max(0,Math.min(.999,(q[3](climate(T,i,p),T,i)-q[1])/(q[2]-q[1])));if(wet)x=.999-x;return rampTile(T,'env_'+k0,i,function(t){if(T.kind[t]<2||T.lk[t])return 0;var y=Math.max(0,Math.min(.999,(q[3](climate(T,t,T.vv[t]),T,t)-q[1])/(q[2]-q[1])));return (wet?.999-y:y)*3},envPal(k0).map(function(c,j){return [j,hex(c)]}),false)}
   function envPal(k){return k==='s'?[0x2c6fbf,0xbfd3e0,0xe8d3b0,0xd9682b]:ENVC}

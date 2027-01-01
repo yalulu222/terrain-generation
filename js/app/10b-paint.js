@@ -13,7 +13,7 @@
   }
   // 화면 쪽: 받은 색 배열을 GPU 버퍼에 반영만 한다 (위치·인덱스·법선은 건드리지 않음)
   function recolor(){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array;
-    a.set(planetService.getLayer(makeViewState()).colors);g.needsUpdate=true;
+    a.set(planetService.getLayer(planetService.getWorldId(),makeViewState()).colors);g.needsUpdate=true;
     if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
     }
   // planet 쪽: vs 화면의 정점 색을 새 배열(WASM 메모리와 무관)로 만든다

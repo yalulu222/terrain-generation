@@ -4,7 +4,7 @@
     // half-resolution source used by the coarse terrain field, capped at the old
     // 64 grid so high-output maps do not become more expensive than v0.1.7.
     var plateF=Math.min(64,terrainCoarseLevel());
-    var wk=WC.seed+'|'+gkey()+'|plate-grid-'+plateF+'|leaf-merge-plate-velocity-continental-crust-v68-normal-alpha65-bio-sea-muted';MSF=WC.G.mt;if(WORLD.key===wk){refreshFieldLattice(WORLD);return WORLD;}
+    var wk=WC.seed+'|'+gkey()+'|plate-grid-'+plateF+'|leaf-merge-plate-velocity-continental-crust-v68-normal-alpha65-bio-sea-muted';MSF=WC.G.mt;if(PlateStageCache.key===wk){refreshFieldLattice(PlateStageCache);return PlateStageCache;}
     var top=WORLD_TOPO&&WORLD_TOPO.F===plateF?WORLD_TOPO:(WORLD_TOPO=(function(F){return {F:F,g:ico2(F)}})(plateF)),g0=top.g,rp=g0.v,m=rp.length,i,q;
     // 인접 그래프·판·지각·응력·격자는 Rust hp_generate_plates 가 한 번에 생성
     var mtm=CM_T[WC.CRUST_MODE]?WC.CRUST_MODE:1,mtp=Object.assign({},CM_T[mtm]);for(var mtk in mtp){var mdk='m'+mtm+'_'+mtk;if(mdk in WC.DV)mtp[mtk]=WC.DV[mdk]}
@@ -23,11 +23,11 @@
       for(i=0;i<k;i++)o.adjacent.push(B[at++]);pa.push(o)}
     var after=api.hp_rng_swap(0);api.hp_rng_swap(after);PLATES={key:pkey,pa:pa,rng:after};
     }
-    WORLD={seed:WC.seed,key:wk,pa:pa,rp:rp,m:m};
+    PlateStageCache={seed:WC.seed,key:wk,pa:pa,rp:rp,m:m};
     // The coarse lattice is shared by hypsometry calibration and fine terrain generation.
     // This replaces a second 12,000-point field() sweep with one reusable low-resolution field.
-    refreshFieldLattice(WORLD);
-    return WORLD;
+    refreshFieldLattice(PlateStageCache);
+    return PlateStageCache;
   }
   function terrain(v,f,cent,vf){
     var W=world(),n=v.length,K=f.length,i;
@@ -59,7 +59,7 @@
       stems=window.__hpRecords(JSON.parse(new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.hp_rg_json(),jlen).slice())).stems);
       api.hp_rg_split(n,K,glen);
     })();
-    WORLD.sea=sea;WORLD.sr=sea;
+    PlateStageCache.sea=sea;PlateStageCache.sr=sea;
     var depthK=11000/Math.max( WC.C[1643],sea);var t1=sea+HN[0]*(1-sea),t2=sea+HN[1]*(1-sea),t3=sea+HN[2]*(1-sea);
     // 범람원 계산과 타일 배열 형 변환·묶기는 Rust hp_tile_pack. 묶음을 타일 보관소로 한 번 복사하고 뷰만 만든다
     var fpl;
@@ -138,7 +138,8 @@
     if(CK===ck&&CT)T=CT;else{CT=null;CK=ck;T=CT=terrain(v0,f,G0.cent0,vf)}
       T.vp=v=window.__hpPts(v);
     T.vv=v;if(T.bioK!==WC.G.tmp+'|'+WC.G.wet){T.bio=window.__hpOwn(bioMap(T,v,f,vf));T.bioK=WC.G.tmp+'|'+WC.G.wet}
-    return {f:f,vf:vf,v:v,cent:cent,T:T,topoKey:gk};
+    // WorldRecord: 식별자·생성 설정·스냅샷(T, sea 는 T.world.sea)·기하
+    return {worldId:T.world.id,config:cfg,f:f,vf:vf,v:v,cent:cent,T:T,topoKey:gk};
   }
   // 메시 데이터(planet 쪽): 색·텍스처 가중치·강 리본·흐름 화살표를 배열로 만든다. THREE 와 DOM 을 쓰지 않음
   // 화면 상태는 인자 vs(ViewState)로만 받는다
@@ -186,7 +187,7 @@
     var lg=new THREE.BufferGeometry();lg.setAttribute('position',centAttr);lg.setIndex(new THREE.BufferAttribute(D.gridIndex,1));lg.index.onUpload(function(){this.array=null});
     GL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:level>=48? __C[1895]:level>=32? __C[1896]:level>=16? __C[1897]: __C[1898]}));GL.visible=UI.showGrid;GL.frustumCulled=false;globe.add(GL);
     hasVec=view==='wind'||view==='cur';
-    paintLater();LAST={ringStart:ringStart,tp:tp,f:f,T:T,vf:vf,v:v,cent:cent,carve:carve,RT:RT,CSf:D.CS,tw:null};
+    paintLater();LAST={worldId:W.worldId,config:W.config,ringStart:ringStart,tp:tp,f:f,T:T,vf:vf,v:v,cent:cent,carve:carve,RT:RT,CSf:D.CS,tw:null};
     var bg=new THREE.BufferGeometry();bg.setAttribute('position',centAttr);bg.setIndex(new THREE.BufferAttribute(D.borderIndex,1));bg.index.onUpload(function(){this.array=null});
     BL=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:(view==='plate'||view==='crust')? __C[1899]: __C[1900]}));BL.visible=UI.showBord||view==='crust';BL.frustumCulled=false;globe.add(BL);
     var cg2=new THREE.BufferGeometry();cg2.setAttribute('position',centAttr);cg2.setIndex(new THREE.BufferAttribute(D.crustIndex,1));cg2.index.onUpload(function(){this.array=null});

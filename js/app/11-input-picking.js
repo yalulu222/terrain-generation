@@ -35,16 +35,16 @@
   // ---------- tile picking: 광선을 globe 좌표로 바꾸는 일만 화면에서 하고, 고르기는 PlanetService 가 한다 ----------
   function eBuf(){var e=window.__hpE;return new Float64Array(e.memory.buffer,e.buf(),256)}
   function rayTile(ry){if(!LAST)return -1;globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv);
-    return planetService.pickTile([o.x,o.y,o.z],[d.x,d.y,d.z])}
+    return planetService.pickTile(planetService.getWorldId(),[o.x,o.y,o.z],[d.x,d.y,d.z])}
   function dropSel(){if(hl){globe.remove(hl);hl.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hl=null}}
   // yellow fan + outline lifted a hair above the very same triangles the terrain is made of
-  function selMesh(i){var M=planetService.getTileMesh(i),pts=M.ring,m=pts.length/3,fill,p=M.center;
+  function selMesh(i){var M=planetService.getTileMesh(planetService.getWorldId(),i),pts=M.ring,m=pts.length/3,fill,p=M.center;
     var B=eBuf();B.set(p.concat(pts));window.__hpE.sel_fan(m);fill=B.slice(128,128+9*m);
     var g1=new THREE.BufferGeometry(),g2=new THREE.BufferGeometry(),grp=new THREE.Group();
     g1.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g2.setAttribute('position',new THREE.Float32BufferAttribute(fill,3));
     grp.add(new THREE.Mesh(g2,new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));
     grp.add(new THREE.LineLoop(g1,new THREE.LineBasicMaterial({color:0xffd23f})));return grp}
-  function pick(i){selI=i;var T=planetService.getWorldSnapshot(),q=planetService.getTileInfo(i);
+  function pick(i){selI=i;var T=planetService.getWorldSnapshot(planetService.getWorldId()),q=planetService.getTileInfo(planetService.getWorldId(),i);
     collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[lc5(T,i)][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((T.world.sea-T.ht[i])*T.world.depthK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-T.world.sea- __C[1967])/(1-T.world.sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(T.pent[i]?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(T.plates[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(UI.view==='cur'&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(UI.view==='temp'?'<br>'+tempInfo(T,i,q.temperature):UI.view==='wet'?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):UI.view==='rain'?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
     dropSel();
     hl=selMesh(i);globe.add(hl)}

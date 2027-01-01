@@ -33,13 +33,13 @@ process.once('beforeExit',()=>{
 
   const held=[],bad=[];
   for(const i of set){
-    const info=ev('planetService.getTileInfo('+i+')');
+    const info=ev('planetService.getTileInfo(planetService.getWorldId(),'+i+')');
     views(info,'tile '+i,bad);
     held.push([i,info,snap(info),snap(structuredClone(info))]);
   }
   const changed=held.filter(([,info,s,cl])=>snap(info)!==s||cl!==s).map(h=>h[0]);
 
-  const w=ev('planetService.getWorldSnapshot()');views(w,'snapshot',bad);structuredClone(w);
+  const w=ev('planetService.getWorldSnapshot(planetService.getWorldId())');views(w,'snapshot',bad);structuredClone(w);
   console.log('tileinfo',got);
   console.log('독립성 검사: 타일',held.length,'· 뷰 참조',bad.length,'· 값 변화',changed.length);
   if(bad.length||changed.length){console.error(bad.slice(0,5),changed.slice(0,5));process.exitCode=1}

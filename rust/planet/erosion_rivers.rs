@@ -1,6 +1,5 @@
-use crate::grid::{cross, fbm3, fd_cos, fd_sin, rnd, vn};
-use crate::terrain_field::{sst, v8_hypot3};
-use crate::water_flow::{fd_exp};
+use crate::core_defs::{cross, fd_cos, fd_exp, fd_sin, rnd, sst, v8_hypot3};
+use crate::grid::{fbm3, vn};
 // ===== calm interiors before erosion: out = ch0[k] =====
 pub(crate) unsafe extern "C" fn hp_calm(off:*const f64,adj:*const f64,f:*const f64,stv:*const f64,ch0:*const f64,sea:f64,n:usize,k:usize,m_adj:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;let(off,adj,f,stv)=(sl(off,k+1),sl(adj,m_adj),sl(f,3*k),sl(stv,n));
@@ -383,14 +382,6 @@ pub(crate) unsafe extern "C" fn hp_coast_current(off:*const f64,adj:*const f64,v
    std::mem::swap(&mut fr,&mut nf);hop+=1;}
   if sc!=0.0{o[n+i]=((p[5]*sa/sc*(1.0+p[6]*(if wn!=0.0{wa/wn}else{0.0})).max(0.15)) as f32) as f64;}
  }
-}
-// ===== wind field: rotate and scale by noise, ground conductance. out = wind[3n] | cond[n] =====
-pub(crate) unsafe extern "C" fn hp_wind_rotate(v:*const f64,w:*const f64,cs:*const f64,sn:*const f64,sp:*const f64,h:*const f64,sea:f64,block:f64,e0:f64,e1:f64,n:usize,out:*mut f64){
- use std::slice::from_raw_parts as sl;
- let(v,w,cs,sn,sp,h)=(sl(v,3*n),sl(w,3*n),sl(cs,n),sl(sn,n),sl(sp,n),sl(h,n));let o=std::slice::from_raw_parts_mut(out,4*n);
- for i in 0..n{let a=[v[3*i],v[3*i+1],v[3*i+2]];let b=[w[3*i],w[3*i+1],w[3*i+2]];let c=cross(a,b);
-  for d in 0..3{o[3*i+d]=(b[d]*cs[i]+c[d]*sn[i])*sp[i];}
-  o[3*n+i]=if h[i]>=sea{let t=(((h[i]-sea)/(1.0-sea)-e0)/(e1-e0)).min(1.0).max(0.0);1.0-block*(t*t*(3.0-2.0*t))}else{1.0};}
 }
 pub(crate) unsafe extern "C" fn hp_wind_smooth(off:*const f64,adj:*const f64,w:*const f64,m_adj:usize,n:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
@@ -880,4 +871,3 @@ pub(crate) unsafe extern "C" fn hp_old_belts(chp:*const f64,up:*const f64,c:*con
     let o=std::slice::from_raw_parts_mut(out,3*k);
     for i in 0..k{o[i]=ch[i] as f64;o[k+i]=up[i] as f64;o[2*k+i]=ob[i] as f64;}
 }
-

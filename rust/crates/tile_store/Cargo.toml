@@ -1,0 +1,8 @@
+[package]
+name = "tile_store"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "../../tile_store.rs"
+crate-type = ["cdylib"]

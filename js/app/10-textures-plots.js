@@ -14,8 +14,6 @@
     return rustF64('hp_tex_class',[I,__C.slice(1903,1908).concat(TXB)],n,function(f,p,o){f(p[0],p[1],n,o)})}
   // every tile corner takes the mean colour of the like tiles (land / sea / lake) that meet there, so biomes fade into each other instead of changing at the hex edge
   function smoothRing(col,nv,rs,tp,f,T,shore){return window.__hpRing(col,nv,rs,tp,f,function(t){return txDom(T,t)},shore)}
-  // same for the lighting: land tiles meeting at a corner share one normal, so the faceted look goes away; water tiles keep a perfectly radial (flat) normal and never borrow the slope of the shore
-  function smoothNorm(na,nv,rs,tp,f,T,pos){return window.__hpNorm(na,nv,rs,tp,f,function(t){return T.kind[t]<2||T.lk[t]},pos)}
   // texture weights per vertex (8 classes in two vec4): a tile centre is pure, a corner is the mix of the textured tiles around it
   function txWeights(geo,nt,n,K,rs,order,f){var api=window.__hpRust,m=f.length,c=rs[n],i,mem;
     var pk=api.hp_alloc_u8(n),pr=api.hp_alloc_u32(n+1),po=api.hp_alloc_u32(c),pf=api.hp_alloc_u32(3*m),pa=api.hp_alloc_u8(4*nt),pb=api.hp_alloc_u8(4*nt),pl=api.hp_alloc_u8(nt);
@@ -89,37 +87,6 @@
   function setInfo(){
     if(RM)RM.visible=!!(LAST&&LAST.carve)&&!viewBio;if(BRL)BRL.visible=viewBio&&riverVisible();if(AM)AM.visible=showFlow&&riverVisible()&&!viewBio;
     document.getElementById('info').style.display=showInfo?'':'none';if(mapOpen)drawMap();var tx=(viewPlateType?'<span style="color:#d6a84b">■ 대륙판</span> · <span style="color:#55a9df">■ 해양판</span> · 대륙판 '+WORLD.pa.filter(function(p){return p.c}).length+'개 / 해양판 '+WORLD.pa.filter(function(p){return !p.c}).length+'개 · 타일을 누르면 판 번호와 종류를 확인할 수 있어요':(viewCrust?'<span style="color:#ffe28a">■ 지각 핵</span> · 색상별 = 핵에서 확장된 선택 지각 셀 · 파랑 = 해양판':''))+(viewWind?'줄무늬: 바람 흐름 · 주황은 동쪽으로, 하늘색은 서쪽으로 · 밝을수록 강해요':'')+(viewTemp?tempLegend():'')+(viewWet?humLegend():'')+(viewRain?rainLegend():'')+(viewBio&&window.__env?envLegend():viewBio?(function(h){return h?'<details style="pointer-events:auto"'+(window.__f_bl?' open':'')+' ontoggle="window.__f_bl=this.open"><summary style="cursor:pointer">바이옴 비율</summary>'+h+'</details>':''})(LAST.biomeLegendHtml||(LAST.biomeLegendHtml=bioLegend())):'')+(viewCur?'줄무늬: 해류 흐름 · 주황은 난류(극 쪽), 파랑은 한류(적도 쪽) · 밝을수록 강해요':'');tx+=KD(function(){return (function(h){return h?'<details style="pointer-events:auto"'+(window.__f_dn?' open':'')+' ontoggle="window.__f_dn=this.open"><summary style="cursor:pointer">📈 분포 그래프</summary>'+h+'</details>':''})((viewHeat?denLand()+denHeat():'')+(viewStress?denStress():'')+(viewWind?denWind():'')+(viewCur?denCur():'')+(viewWet?denWet():'')+(viewRain?denRain():'')+(viewBio&&!window.__env?(LAST.densityHtml||(LAST.densityHtml=denBio())):''))});info.innerHTML=tx||'<span class="mini">지형 생성 · 맵 #'+seed+' · '+(10*level*level+2).toLocaleString('ko-KR')+'개</span>';}
-  // 단계색 화면: 눈금은 한 번 넘기고, 타일마다 [값, 눈금번호, 회청색, 남색] 만 만든다
-  function rampView(T){
-    if(!(viewWet||viewRain||!(viewCur||viewWind||viewBio)&&(viewStress||viewTemp||viewHeat)))return null;
-    function load(a,b,smooth){var S=new Float64Array(window.__hpE.memory.buffer,window.__hpE.ramp_stops(),163),k=3;S[0]=a.length;S[1]=b?b.length:0;S[2]=smooth?1:0;
-      a.concat(b||[]).forEach(function(q){S[k++]=q[0];S[k++]=q[1][0];S[k++]=q[1][1];S[k++]=q[1][2]})}
-    function code(c){return Math.round(c[0]*255)*65536+Math.round(c[1]*255)*256+Math.round(c[2]*255)}
-    var F,lake=[code(P.lake),2,0,0];
-    if(viewWet){load(HUMS,null,true);F=humField(T);return function(i){return T.lk[i]?lake:[Math.max(0,Math.min(1.25,F[i])),0,0,T.kind[i]<2?.4:0]}}
-    if(viewRain){load(RAINS,null,true);F=rainField(T);return function(i){var sea=T.kind[i]<2;return T.lk[i]?lake:[Math.max(0,Math.min(4500,F[i])),0,sea?.25:0,sea?.62:0]}}
-    if(viewStress){load(stressStops(false),stressStops(true),false);return function(i){return T.vo&&T.vo[i]?[T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a,2,0,0]:[Math.min(1,Math.abs(T.st[i])/.7),T.st[i]<0?1:0,0,0]}}
-    if(viewTemp){load(TMPS,null,true);return function(i){return [tempOf(T,i,T.vv[i]),0,0,tempSea(T,i)?.1:0]}}
-    load(HS,null,false);return function(i){return [Math.max(0,Math.min(1,T.ht[i])),0,0,0]}
-  }
-  function recolor(key){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array,rs=LAST.ringStart,T=LAST.T,v=LAST.v,vf=LAST.vf,i,j,o,c;
-    // 타일 색만 저장(꼭짓점 색은 여기서 다시 만듦). 새로 빌드하면 LAST 와 함께 버려짐
-    if(!key)LAST.colorCache=null;var cache=LAST.colorCache||(LAST.colorCache={}),id=key&&key+'|'+window.__env+'|'+showPent,hit=id&&cache[id];
-    var E=window.__hpE,n=v.length,pent=showPent,mode=hit||viewCrust&&!viewBelt?0:viewBelt?1:pent?0:viewPlate?2:viewPlateType?3:0,rv=!hit&&mode===0&&!viewCrust&&!pent?rampView(T):null,w;
-    if(rv)mode=4;w=mode===0?3:mode===1?2:mode===4?4:1;
-    var p=E.paint_in(n,w),r=E.paint_rs(n),P=new Float32Array(E.memory.buffer,p,n*w),R=new Uint32Array(E.memory.buffer,r,n+1);R.set(rs.subarray?rs.subarray(0,n+1):rs.slice(0,n+1));
-    for(i=0;i<n;i++){
-      if(mode===1){P[2*i]=T.ob?T.ob[i]:0;P[2*i+1]=T.kind[i]}else if(mode===2)P[i]=T.pl[i];else if(mode===3)P[i]=WORLD.pa[T.pl[i]].c?1:0;
-      else if(mode===4)P.set(rv(i),4*i);
-      else if(!hit){c=colOf(T,i,v[i],vf[i]);P[3*i]=c[0];P[3*i+1]=c[1];P[3*i+2]=c[2]}}
-    // colOf 가 WASM 메모리를 쓸 수 있으므로 결과는 paint 뒤에 새로 읽는다
-    var at=E.paint(mode,n);a.set(new Uint8Array(E.memory.buffer,at,3*(n+rs[n])));
-    if(hit)a.set(hit);
-    if(hit)for(i=0;i<n;i++)for(j=rs[i];j<rs[i+1];j++){o=(n+j)*3;a[o]=a[i*3];a[o+1]=a[i*3+1];a[o+2]=a[i*3+2]}
-    if(id&&!hit)cache[id]=a.slice(0,v.length*3);
-    if(txOn()||smoothView())smoothRing(a,v.length,rs,LAST.tp,LAST.f,T,txOn());g.needsUpdate=true;
-    if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
-    }
   // rivers / grid / borders fade in after the ripple instead of popping up
   var fadeToken=0;
   function fadeIn(){var token=++fadeToken,ms=[];globe.children.forEach(function(o,k){if(k>0&&o.material){ms.push([o.material,o.material.opacity,o.material.transparent]);o.material.transparent=true;o.material.opacity=0}});

@@ -1,0 +1,66 @@
+# 인수인계 (2027-01-01)
+
+먼저 읽기: 이 문서 → `CLAUDE.md`(작업 규칙) → `docs/wasm-inventory.md`.
+
+## 사용자와 작업 방식
+- 한국어로 대화. 보고는 짧게, 결과부터. 안 된 것과 확인 못 한 것은 분명히 말한다.
+- 처음 요청: "생성 시작부터 렌더링 직전까지 모두 러스트로". 아직 전부는 아니다.
+- `CLAUDE.md`: 브라우저를 열지 않음, 고친 WASM 만 빌드, 시키지 않은 확인 작업을 덧붙이지 않음.
+
+## 합의한 순서
+1. 빌드 자동화: 완료
+2. WASM 의존성 조사: 완료 (클릭·화면 전환 빈도는 미실측)
+3. 진행 중
+   1. 렌더러 재업로드 버그: 수정 완료, **브라우저 확인 대기**
+   2. `PlanetService` 도입: **진행 중**. `getTileInfo()` 완료(`js/app/09d-planet-service.js`, 호출부 `pick()`). Node 에서 해시 6종과 정보창 HTML 5,795개가 수정 전과 같음. **브라우저 확인 대기**(확인 전에는 `getLayer()` 를 시작하지 않음). 남음: `getLayer()`, `getWorldSnapshot()`, `generate()`
+      - WASM 을 읽는 기존 헬퍼는 색칠 코드도 써서 제자리에 둠. Worker 이전 때 함께 옮겨야 함
+      - Worker RPC 는 Promise 를 돌려주므로 그때 `pick()` 도 수정 필요
+   3. 데이터 계약 확정: GenerationProgress, WorldSnapshot, MeshBuffers, TileInfo, LayerData, GenerationError. 전체 WASM 메모리 복사 금지, 대량 조회와 단일 조회 구분
+   4. Worker 이전. WASM 인스턴스는 Worker 안에서 생성
+      - 요청·응답 설계(미구현): 요청 `{requestId, worldId, tileId}`, 응답 `{requestId, worldId, ok, data}` 또는 `{requestId, worldId, ok:false, error:{code,message}}`
+      - UI 는 마지막 `requestId` 만 반영. 타일 선택·선택 해제·재생성 때 증가. `worldId` 가 다르면 버림
+      - 화면 종류(기온·강수 등)는 요청 시점이 아니라 응답을 그릴 때의 값을 사용
+4. 그 뒤: `static mut` 제거, 큰 모듈 분리
+
+Base64 방식은 당장 없애지 않는다. 직접 `.wasm` 로딩과 비교한 뒤 결정.
+
+## 빌드와 검증
+```sh
+node tools/build-wasm.js --verify   # planet 빌드 + base64 반영 + 해시 6종 비교
+node tools/gen-node.js .            # 생성만 실행
+node tools/check-colors.js         # 화면별 색 배열 23상태 바이트 비교 (약 1~2분, --dump 폴더 로 원본 저장)
+node tools/check-tileinfo.js       # 정보창 5,795개 비교 + TileInfo 독립성 검사 (일부러 바꾼 경우에만 --update)
+```
+Ubuntu 24.04 컨테이너에 Rust 가 없을 때:
+```sh
+apt-get update && apt-get install -y rustc-1.97 cargo-1.97 libstd-rust-1.97-dev-wasm32
+export PATH=/usr/lib/rust-1.97/bin:$PATH
+```
+해시는 기본 설정의 지형·바이옴·강·메시·해안·선만 본다. 색 화면 전환, 입체 보기 끔, 실제 화면 픽셀은 검증하지 않는다.
+
+## 지금까지 바뀐 것
+- `hp_vert_colors`(view_color.rs): 판·지각·조산대·오각형 색, 꼭짓점 색 버퍼
+- `hp_mesh_buffers`(mesh_buffers.rs) + `hp_mesh_normals`(grid.rs): 위치·인덱스·선·법선
+- `hp_tile_pack`(tile_pack.rs): 타일 배열 26개 묶음, 범람원
+- `hp_river_at`(river_query.rs): 타일 강 정보
+- `RiverNetwork`, `RiverQuery` JS 클래스 삭제. `route()`(계절 유량)와 수계 상세 데이터도 없어짐. 필요하면 Rust 로 다시 만들 것
+- Cargo 워크스페이스, `tools/build-wasm.js`, `tools/baseline.txt`
+- `render.js`: `var n` → `var rn` (캐시 변수 가림 해결)
+
+## 주의
+- `render`, `tile_store`, `extra` 는 Cargo 컴파일만 확인. base64 는 원래 것 그대로.
+- `gen-node.js` 의 강 해시는 타일마다 `riverLine` 을 부른다. 호출 횟수를 잴 때 빼야 한다.
+- `README.md`, `STACK.md`, `rust/ARCHITECTURE.md` 는 새 파일들을 반영하지 않았다.
+- `tools/wasm-inventory.py` 는 프로젝트 루트에서 실행하는 정적 조사 스크립트(이름 대조라 오탐 가능).
+
+## 색상 경로 (getLayer 전에 알아둘 것)
+- 강 표시가 켜져 있으면 기본 ↔ 기온·수증기·강수·해류 전환은 `build()` 로 메시까지 다시 만듦 (`riverVisible()` 이 달라짐)
+- 색 전용 `recolor()` 는 기온↔수증기↔강수 전환, 또는 강을 끈 상태에서 탐
+- 강 끔 + `recolor` 로 돌아온 기본 화면은 `build` 결과와 4바이트(최대 1) 다름. 원본부터 그랬고 원인은 미확인
+- 색 기준은 정점 색만 다룸. 텍스처·선·화면 픽셀은 포함하지 않음
+
+## 브라우저에서 확인할 것 (사용자)
+- **색 전용 경로**: 기온 → 수증기 → 강수 → 기온, 그리고 강을 끄고 기본 ↔ 기온. 색이 바로 바뀌는지
+- 타일 클릭 정보창: 육지·바다·호수·강 × 기본·기온·수증기·강수·해류 화면
+- 판·기온·강수 화면 전환 시 색이 바로 바뀌는지, 기본 화면 복귀
+- 시드 변경 시 지형·음영·강 갱신

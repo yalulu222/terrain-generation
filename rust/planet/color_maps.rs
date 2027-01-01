@@ -1,12 +1,10 @@
-use crate::grid::mark;
+use crate::core_defs::{C, CLIM, Col, Rgb, cross, fd_cos, fd_sin, fw, hyp3, mix, norm};
 use crate::crust_map::{VO_OUT};
 use crate::erosion_rivers::{hp_coast_current, rb_n};
-use crate::fire_biome::{hyp3};
-use crate::grid::{IN, build, cross, fbm3, fd_cos, fd_sin, norm, vn};
+use crate::grid::{F, IN, V, build, fbm3, mark, vn};
 use crate::rain_names::{hp_plates_ptr};
-use crate::river_graph_finish::{CLIM, NB, RS_OUT, Rgb, STORE, STORE_SCRATCH, TILE, TS_OUT, hp_erosion_stage, hp_erosion_stage_ptr, hp_relief_stage, hp_relief_stage_ptr, hp_river_stage, hp_river_stage_ptr, hp_store_set, hp_tile_labels, hp_tile_stage, hp_tile_stage_ptr, hp_vent_marks, mix, nb_f64};
-use crate::terrain_field::{fw};
-use crate::water_flow::{C};
+use crate::fire_biome::{hp_rg_floodplain};
+use crate::river_graph_finish::{NB, RS_OUT, STORE, STORE_SCRATCH, TILE, TS_OUT, hp_erosion_stage, hp_erosion_stage_ptr, hp_relief_stage, hp_relief_stage_ptr, hp_river_stage, hp_river_stage_ptr, hp_store_set, hp_tile_labels, hp_tile_stage, hp_tile_stage_ptr, hp_vent_marks, nb_f64};
 // ===== 색 눈금 보간 (기온·강수·습도·고도·응력) =====
 #[no_mangle] pub unsafe extern "C" fn hp_ramp(x:*const f64,n:usize,st:*const f64,m:usize,smooth:u32,out:*mut f64){
  let x=std::slice::from_raw_parts(x,n);let s=std::slice::from_raw_parts(st,4*m);let o=std::slice::from_raw_parts_mut(out,3*n);
@@ -146,6 +144,40 @@ pub(crate) fn rgb(h:u32)->Rgb{[((h>>16)&255) as f64/255.0,((h>>8)&255) as f64/25
   for i in 0..12{let l=hyp3(v[i]);for d in 0..3{a[i*3+d]=v[i][d]/l;}}
   for q in 0..20{for d in 0..3{a[36+q*3+d]=f[q][d] as f64;}}}
  build(n);}
+
+// 격자 준비: 0 극 보정 정점, 1 흔든 정점, 2 타일 중심, 3 흔들기 전 타일 중심. 면은 GRID_F 에 보관
+static mut GRID:[Vec<f64>;4]=[Vec::new(),Vec::new(),Vec::new(),Vec::new()];
+static mut GRID_F:Vec<u32>=Vec::new();
+// 꼭짓점별 면 목록: 앞 n+1 칸은 시작 위치, 뒤는 면 번호(면 순서대로)
+static mut GRID_VF:Vec<u32>=Vec::new();
+fn vertex_faces(n:usize,f:&[u32])->Vec<u32>{
+ let mut off=vec![0u32;n+1];for &v in f{off[v as usize+1]+=1;}for i in 0..n{off[i+1]+=off[i];}
+ let mut at=off.clone();let mut out=off;out.resize(n+1+f.len(),0);
+ for(i,&v) in f.iter().enumerate(){out[n+1+at[v as usize] as usize]=(i/3) as u32;at[v as usize]+=1;}
+ out}
+#[no_mangle] pub unsafe extern "C" fn hp_grid_vf()->*const u32{(&*std::ptr::addr_of!(GRID_VF)).as_ptr()}
+fn centroids(v:&[f64],f:&[u32])->Vec<f64>{
+ let mut out=Vec::with_capacity(f.len());
+ for t in f.chunks_exact(3){let mut p=[0.0;3];for d in 0..3{p[d]=(v[3*t[0] as usize+d]+v[3*t[1] as usize+d]+v[3*t[2] as usize+d])/3.0;}out.extend_from_slice(&norm(p));}
+ out}
+#[no_mangle] pub unsafe extern "C" fn hp_grid_prep(level:usize,jit:u32,seed:f64){
+ hp_ico(level);
+ let c=&*std::ptr::addr_of!(C);
+ let mut v0=(&*std::ptr::addr_of!(V)).clone();
+ for p in v0.chunks_exact_mut(3){if p[1].abs()>c[1881]{p.copy_from_slice(&norm([p[0]+c[1882],p[1],p[2]+c[1883]]));}}
+ let f=(&*std::ptr::addr_of!(F)).clone();
+ let v=if jit!=0{*std::ptr::addr_of_mut!(JIT)=v0.clone();hp_jitter(level as f64,seed);std::mem::take(&mut *std::ptr::addr_of_mut!(JIT))}else{v0.clone()};
+ let cent=centroids(&v,&f);let cent0=centroids(&v0,&f);
+ let v0_len=v0.len()/3;*std::ptr::addr_of_mut!(GRID)=[v0,v,cent,cent0];*std::ptr::addr_of_mut!(GRID_VF)=vertex_faces(v0_len,&f);*std::ptr::addr_of_mut!(GRID_F)=f;}
+#[no_mangle] pub unsafe extern "C" fn hp_grid_ptr(i:usize)->*const f64{(&*std::ptr::addr_of!(GRID))[i].as_ptr()}
+#[no_mangle] pub unsafe extern "C" fn hp_grid_len(i:usize)->usize{(&*std::ptr::addr_of!(GRID))[i].len()}
+#[no_mangle] pub unsafe extern "C" fn hp_grid_faces()->*const u32{(&*std::ptr::addr_of!(GRID_F)).as_ptr()}
+// 준비해 둔 격자를 저장소 0(정점), 1(면)에 넣음
+#[no_mangle] pub unsafe extern "C" fn hp_grid_store(){
+ let v=&(&*std::ptr::addr_of!(GRID))[0];
+ let f:Vec<f64>=(&*std::ptr::addr_of!(GRID_F)).iter().map(|&x|x as f64).collect();
+ hp_store_set(0,v.as_ptr(),v.len());
+ hp_store_set(1,f.as_ptr(),f.len());}
 
 // ===== lake surface temperature from the nearest land with climate data (NaN if none within 5 rings) =====
 pub(crate) unsafe extern "C" fn hp_lake_temp(off:*const f64,adj:*const f64,ht:*const f64,ct:*const f64,cm:*const f64,lk:*const f64,want:*const f64,p:*const f64,m:usize,n:usize,w:usize,out:*mut f64){
@@ -365,19 +397,6 @@ pub(crate) unsafe extern "C" fn hp_gen_relief_inputs(nvl:usize,m:usize,sut:u32){
  let b=std::slice::from_raw_parts(hp_plates_ptr(),3+23*m);let mut core=std::collections::BTreeSet::new();
  if sut!=0&&b[1]!=0.0{for q in 0..m{if b[3+21*m+q] as u8!=0{core.insert(b[3+20*m+q] as i16);}}}
  st[45]=Col::pack(pk);st[46]=Col::pack(vol);st[47]=Col::pack(core.into_iter().map(|x|x as f64).collect::<Vec<f64>>());}
-
-// ===== monthlyAtmos 연간 루프: 수증기 → 물수지·식생 → 증발 계수 보정. JS 의 Float32 저장은 f32 반올림으로 재현 =====
-// out = moist[63n+24], veg[72n+5], ev, [dc, p, water] * years
-
-
-// ===== monthlyAtmos 전체: 열수지 → 연간 루프 → 하천 라우팅. out = atmos_run, route[27n+1], eErr =====
-
-
-// ===== World 저장소: 생성 결과의 주인은 Rust. JS 는 hp_world_ptr/len 으로 필요한 배열만 읽는다 =====
-// 순서: pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order
-// 정수 열은 그대로, 실수 열은 f32(f32 범위를 넘는 특수값이 있는 열만 f64)로 보관하고, 읽을 때만 f64 로 펼친다
-#[derive(Clone)]
-pub(crate) enum Col{U8(Vec<u8>),I32(Vec<i32>),F32(Vec<f32>),F64(Vec<f64>)}
 impl Col{
     pub(crate) fn pack<V:AsRef<[f64]>+Into<Vec<f64>>>(src:V)->Col{let v:&[f64]=src.as_ref();
         let(mut u,mut i,mut f)=(true,true,true);
@@ -440,3 +459,20 @@ pub(crate) unsafe extern "C" fn hp_plate_grid(rp:*const f64,len:usize,c:*const f
 
 #[no_mangle] pub unsafe extern "C" fn hp_plate_grid_apply(){let g=&*std::ptr::addr_of!(PLATE_GRID);let w=fw();w.grid_off=g.0.clone();w.grid_idx=g.1.clone();w.rp=g.2.clone();}
 
+// ===== 생성 단계의 입력 조립: 메시, 해안 거리·해류, 범람원. 필요한 배열은 Rust 안에서 읽는다 =====
+#[no_mangle] pub unsafe extern "C" fn hp_mesh_run(n:usize,m:usize,rlx:u32,sea:f64,seed:f64,cc:u32,out:*mut f64){
+ let c=&*std::ptr::addr_of!(C);
+ let k9=[rlx as f64,sea,seed,c[1876],c[1877],c[1878],c[1879],c[1880],c[1885],c[1886],cc as f64];
+ let m_adj=(&*std::ptr::addr_of!(NB))[5].len();
+ hp_mesh_stored((&*std::ptr::addr_of!(GRID))[2].as_ptr(),k9.as_ptr(),m_adj,n,m,out);}
+#[no_mangle] pub unsafe extern "C" fn hp_coast_run(n:usize,level:f64,reach:f64,wind:f64,air:f64,wt:f64,out:*mut f64){
+ let c=&*std::ptr::addr_of!(C);let round=|x:f64|(x+0.5).floor();
+ let ha=round((round(c[88]*level/c[89])+1.0)*reach).max(1.0);let hm=round(c[86]*level/c[87]).max(3.0).max(ha);
+ let w=&*std::ptr::addr_of!(WORLD_STORE);let(wd,cu)=(w[13].wide(),w[14].wide());
+ let mut w4=vec![0.0;4*n];for i in 0..n{w4[4*i]=1.0;w4[4*i+1..4*i+4].copy_from_slice(&wd[3*i..3*i+3]);}
+ let p=[hm,ha,c[90],level,wind,air,wt];
+ let m_adj=(&*std::ptr::addr_of!(NB))[5].len();
+ hp_coast_stored(w4.as_ptr(),cu.as_ptr(),p.as_ptr(),m_adj,n,out);}
+#[no_mangle] pub unsafe extern "C" fn hp_floodplain_run(n:usize,k:usize,level:f64,out:*mut f64){
+ let c=&*std::ptr::addr_of!(C);let p:[f64;10]=std::array::from_fn(|i|c[1417+i]);
+ hp_rg_floodplain(n,k,p.as_ptr(),level,out);}

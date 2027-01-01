@@ -37,9 +37,6 @@
   // ---------- icosphere ----------
   function norm(p){var l=Math.hypot(p[0],p[1],p[2]);return [p[0]/l,p[1]/l,p[2]/l]}
   function norm(p){var l=Math.hypot(p[0],p[1],p[2]);return [p[0]/l,p[1]/l,p[2]/l]}
-  function jitterAll(v){var x=window.__hpX,n=v.length,at=x.hp_jitter_buf(n),a=new Float64Array(x.memory.buffer,at,3*n),out=new Array(n),i;
-    for(i=0;i<n;i++)a.set(v[i],3*i);x.hp_jitter(level,seed);a=new Float64Array(x.memory.buffer,at,3*n);
-    for(i=0;i<n;i++)out[i]=[a[3*i],a[3*i+1],a[3*i+2]];return out}
   // arbitrary frequency F: tiles = 10*F*F+2 (not limited to powers of two)
   function ico2(F,flatFaces){var x=window.__hpX;x.hp_ico(F);
     var P=new Float64Array(x.memory.buffer,x.verts(),x.vlen()),Q=new Uint32Array(x.memory.buffer,x.faces(),x.flen()),v=[],f=[],i;

@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = ["rust/crates/*"]
+default-members = ["rust/crates/planet"]
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+strip = "symbols"

@@ -1,23 +1,5 @@
-use crate::grid::{Mulberry, vn};
-use crate::water_flow::{C, fd_exp};
-// ===== terrain field kernel: Rust port of JS wp / rg / gs / sst / crustZ / tec / field =====
-// Literal JS constants __C[N] are kept as C[N] so each line maps 1:1 to the JS source.
-
-// V8 Math.hypot(a,b,c): max-scaled Kahan sum (matches V8's builtin, not libm hypot)
-pub(crate) fn v8_hypot3(a: f64, b: f64, c: f64) -> f64 {
-    let (x, y, z) = (a.abs(), b.abs(), c.abs());
-    let mx = x.max(y).max(z);
-    if mx == 0.0 { return 0.0; }
-    let (mut sum, mut comp) = (0.0f64, 0.0f64);
-    for v in [x, y, z] {
-        let n = v / mx;
-        let summand = n * n - comp;
-        let pre = sum + summand;
-        comp = (pre - sum) - summand;
-        sum = pre;
-    }
-    sum.sqrt() * mx
-}
+use crate::core_defs::{C, FieldWorld, Mulberry, b, fd_exp, fw, sst, take, v8_hypot3};
+use crate::grid::{vn};
 
 pub(crate) fn wp(p: [f64; 3], s: u32) -> [f64; 3] {
     let (x, y, z) = (p[0], p[1], p[2]);
@@ -44,10 +26,6 @@ pub(crate) fn rg(p: [f64; 3], mut f: f64, s: u32) -> f64 {
 }
 
 #[inline] pub(crate) fn gs(x: f64) -> f64 { fd_exp(-x * x) }
-#[inline] pub(crate) fn sst(a: f64, b: f64, x: f64) -> f64 {
-    let t = ((x - a) / (b - a)).max(0.0).min(1.0);
-    t * t * (3.0 - 2.0 * t)
-}
 
 pub(crate) fn crust_z(q: [f64; 3], s: u32) -> f64 {
     let a0 = q[0] + C[1040] * (vn(q[0] * C[1041] + 3.0, q[1] * C[1042], q[2] * C[1043], s) - C[1044]);
@@ -70,27 +48,6 @@ pub(crate) fn fbm_split3(x: f64, y: f64, z: f64, first_high: usize, s: u32) -> (
         f *= 2.0;
     }
     (sum / t, h / t)
-}
-
-// Field world: flattened copy of JS WORLD. Indices follow the JS arrays exactly.
-pub(crate) struct FieldWorld {
-    pub(crate) grid_off: Vec<u32>,  // len 262145: cell key -> [off[k], off[k+1]) in grid_idx
-    pub(crate) grid_idx: Vec<u32>,
-    pub(crate) rp: Vec<f64>,        // 3 per region
-    pub(crate) pl: Vec<i32>,        // region -> plate (W.pl)
-    pub(crate) np: usize,           // W.pa.length
-    pub(crate) src: Vec<i32>,       // region -> source (W.src)
-    pub(crate) dd: Vec<f32>,        // region (W.dd)
-    pub(crate) cv: Vec<f32>,        // source (W.cv)
-    pub(crate) sh: Vec<f32>,        // source (W.sh)
-    pub(crate) op: Vec<i32>,        // source -> plate (W.op)
-    pub(crate) crust: Vec<u8>,     // W.crust (truthy/ >0 semantics as in JS)
-    pub(crate) crust_margin: Vec<f32>,
-    pub(crate) other: Vec<i32>,     // W.otherTile
-    pub(crate) stress: Vec<f32>,    // region (W.stress)
-    pub(crate) crust_cell: Vec<i16>,
-    pub(crate) crust_core: Vec<u8>,
-    pub(crate) tv: Vec<f64>, pub(crate) to: Vec<f64>, pub(crate) cand: Vec<usize>, pub(crate) cw: Vec<f64>, pub(crate) td: Vec<f64>,
 }
 
 impl FieldWorld {
@@ -192,8 +149,6 @@ pub(crate) fn tec(w: &mut FieldWorld, p: [f64; 3], seed: u32, qopt: Option<[f64;
         crust_margin, crust_cell, crust_core, kd }
 }
 
-pub(crate) fn b(v: bool) -> f64 { if v { 1.0 } else { 0.0 } }
-
 // 26 slots: 0-2 q, 3 i, 4 pid, 5 opid, 6 d, 7 cv, 8 m, 9 wn, 10 sh, 11 ac, 12 oc, 13 crust,
 // 14 crustMargin, 15 crustCell, 16 crustCore, 17 kd, 18 h, 19 s, 20 c, 21 shore, 22 core,
 // 23 detail, 24 pl, 25 src
@@ -287,15 +242,6 @@ pub(crate) fn field(w: &mut FieldWorld, p: [f64; 3], seed: u32, msf: f64, rift_d
     o[18] = h; o[19] = s; o[20] = b(ac2); o[21] = shore; o[22] = core; o[23] = detail;
     o[24] = w.pl[t.i] as f64;
     o
-}
-
-// ---- exports ----
-pub(crate) static mut FW: Option<FieldWorld> = None;
-pub(crate) fn fw() -> &'static mut FieldWorld {
-    unsafe { (*std::ptr::addr_of_mut!(FW)).get_or_insert_with(FieldWorld::new) }
-}
-pub(crate) unsafe fn take<T: Copy>(p: usize, n: usize) -> Vec<T> {
-    std::slice::from_raw_parts(p as *const T, n).to_vec()
 }
 
 // id: 0 grid_off(u32) 1 grid_idx(u32) 2 rp(f64) 3 pl(i32) 4 src(i32) 5 dd(f64) 6 cv(f64)
@@ -520,4 +466,3 @@ pub(crate) fn crust_stage1(n: usize, rp: &[f64], nb_off: &[u32], nb_adj: &[u32],
 
     CrustPart { rng_state: rng.0, region_count: rc, owner, region_plate, seed_ids, eligible }
 }
-

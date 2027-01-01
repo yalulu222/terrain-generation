@@ -66,7 +66,7 @@ window.__rsDraw=function(cam,globe,ren,scene){if(!window.__rsGeo)return;var el=r
   var rm=window.__rsR;if(rm&&rm.visible){var d=rm.userData.rs;if(!R.pr){var pr=gl.createProgram(),head='#version 300 es\nprecision highp float;uniform mat4 modelMatrix,viewMatrix,projectionMatrix;uniform vec3 cameraPosition;\n';
     [[gl.VERTEX_SHADER,head+'#define attribute in\n#define varying out\nin vec3 position;\n'+rm.material.vertexShader],[gl.FRAGMENT_SHADER,head+'#define varying in\nout vec4 oc;\n#define gl_FragColor oc\n'+rm.material.fragmentShader]].forEach(function(e){var h=gl.createShader(e[0]);gl.shaderSource(h,e[1]);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(h));gl.attachShader(pr,h)});
     ['position','aT','aS'].forEach(function(n,i){gl.bindAttribLocation(pr,i,n)});gl.linkProgram(pr);R.pr=pr;var c={};R.u=function(n){return n in c?c[n]:(c[n]=gl.getUniformLocation(pr,n))}}
-    R.m=rm.material;R.cam=cam.position;if(R.o!==rm){var n=d.t.length,rp=x.rs_ralloc(n),f=new Float32Array(x.memory.buffer,rp,n*5);f.set(d.p.subarray(0,n*3));f.set(d.t,n*3);f.set(d.s,n*4);x.rs_rpack();x.rs_rup();R.o=rm}x.rs_rdraw()}
+    R.m=rm.material;R.cam=cam.position;if(R.o!==rm){var rn=d.t.length,rp=x.rs_ralloc(rn),f=new Float32Array(x.memory.buffer,rp,rn*5);f.set(d.p.subarray(0,rn*3));f.set(d.t,rn*3);f.set(d.s,rn*4);x.rs_rpack();x.rs_rup();R.o=rm}x.rs_rdraw()}
   paint(cam,globe);sky(cam,scene);extras(cam,globe);labels(cam,globe);
 };
 })();

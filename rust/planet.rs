@@ -8,3 +8,8 @@
 #[path="planet/river_graph_finish.rs"] mod river_graph_finish;
 #[path="planet/color_maps.rs"] mod color_maps;
 #[path="planet/plates_driver.rs"] mod plates_driver;
+#[path="planet/core_defs.rs"] mod core_defs;
+#[path="planet/view_color.rs"] mod view_color;
+#[path="planet/tile_pack.rs"] mod tile_pack;
+#[path="planet/river_query.rs"] mod river_query;
+#[path="planet/mesh_buffers.rs"] mod mesh_buffers;

@@ -16,11 +16,9 @@
     if(T.nbr)nb=T.nbr;else for(i=0;i<n;i++){var o={};vf[i].forEach(function(q){f[q].forEach(function(j){if(j!==i)o[j]=1})});nb.push(Object.keys(o).map(Number))}
     T.bnb=nb;if(!T.nbr)T.nbr=nb;T.clm=new Array(n);T.ca=window.__hpOwn(new Float32Array(n));T.cd=window.__hpOwn(new Float32Array(n).fill(9));
     // T.rw / T.gw / T.fp already carry their own flow-based falloff: no further spreading
-    var HM=Math.max(3,Math.round( __C[86]*level/ __C[87])),HA=Math.round( __C[88]*level/ __C[89])+1;HA=Math.max(1,Math.round(HA*DV.curReach));HM=Math.max(HM,HA); // hops: distance-to-sea limit / reach of a current's influence on the coast
-    // distance to sea and warm / cold current influence on the coast (Rust)
-    {var w4=new Float64Array(4*n),m=tileStore(T,v,nb);
-      for(i=0;i<n;i++){var w9=T.wd&&T.wd[i];if(w9&&w9.length===3)w4.set([1,w9[0],w9[1],w9[2]],4*i)}
-      var cc9=rustF64('hp_coast_stored',[w4,T.cu||[],[HM,HA,__C[90],level,DV.curWind,DV.curAir,DV.windT]],2*n,function(fn,p,o){fn.apply(null,p.concat([m,n,o]))});
+    // 바다까지 거리·해류 영향: 바람·해류는 Rust World 저장소에서 직접 읽음 (Rust hp_coast_run)
+    {tileStore(T,v,nb);
+      var cc9=rustF64('hp_coast_run',[],2*n,function(fn,p,o){fn(n,level,DV.curReach,DV.curWind,DV.curAir,DV.windT,o)});
       T.cd.set(cc9.subarray(0,n));T.ca.set(cc9.subarray(n))}
     {var ids=[],F=[],sid=[],key=bioKey();
       for(i=0;i<n;i++)if(T.kind[i]>1&&!T.lk[i]){var O=clmRow(T,i);if(O&&T.clm.bk===key){b[i]=O[46];continue}
@@ -95,16 +93,18 @@
       function(){return['연 강수 '+Math.round(c.p)+'mm > '+DV.rainF+'mm','계절 변화가 작고 여름이 서늘함','건기 없음']},
       function(){return['숲이 자랄 수분 (수분충족 '+P(mi)+')',b===8?'따뜻한 겨울과 여름: 상록 활엽수림':'최한월 '+D(c.Tc)+', 최난월 '+D(c.Tw)+': 낙엽수림']}
     ][k]());return b}
-  function bioDetail(T,i,p){var c=climate(T,i,p),w=[];biomeOf(T,i,p,w);
-    var k,j,pm=0,o='',g='',S=rustF64('hp_tile_season',[[c.s,c.p,c.t,c.A,p[1]<0?-1:1,__C[127],__C[128]]],24,function(f,q,z){f(q[0],z)});
+  function readBiome(T,i,p){var c=climate(T,i,p),w=[];biomeOf(T,i,p,w);
+    var S=rustF64('hp_tile_season',[[c.s,c.p,c.t,c.A,p[1]<0?-1:1,__C[127],__C[128]]],24,function(f,q,z){f(q[0],z)}),F=fireSim(T);
+    return {climate:c,reasons:w,season:S,fireCount:F.cnt[i],cover:F.cov[i],south:p[1]<0}}
+  function bioDetail(T,i,b){var c=b.climate,w=b.reasons,S=b.season,k,j,pm=0,o='',g='';
     for(k=0;k<12;k++)pm=Math.max(pm,S[k]);
     var lo=Math.min(-10,c.Tc),hi=Math.max(30,c.Tw),y=function(t){return 4+52*(hi-t)/(hi-lo)};
     for(j=0;j<12;j++){k=j;var h=52*S[k]/Math.max(1,pm);o+='<rect x="'+(j*20+4)+'" y="'+(56-h)+'" width="12" height="'+h+'" fill="#4a9bd9" opacity=".6"/>';g+=(j*20+10)+','+y(S[12+k])+' '}
     ['1월','4월','7월','10월'].forEach(function(n,q){o+='<text x="'+(q*60+10)+'" y="68" font-size="9" text-anchor="middle" fill="currentColor">'+n+'</text>'});
-    var v=[['최한월 / 최난월',Math.round(c.Tc)+' / '+Math.round(c.Tw)+'°C'],['건기 (전체 / 최장 연속)',c.dry+' / '+c.run+'개월'],['식생 연료',Math.round(c.fuel*100)+'%'],['하천 범람',c.fl.toFixed(2)],['지표 유출 / 지하수 보충',Math.round(c.sf)+' / '+Math.round(c.rc)+'mm'],['지하수 저장',Math.round(c.gs)+'mm'],['범람 가능 개월',c.flm+'개월'],['100년 화재 / 식생 피복',fireSim(T).cnt[i]+'회 / '+Math.round(fireSim(T).cov[i]*100)+'%'],['강으로 가는 물(연간)',Math.round(T.q0?T.q0[i]:c.q)+'mm'],['하천·범람 보정(경험값)','+'+Math.round(c.sup)+'mm'],['수분충족',c.pet<150?'추워서 판단 안 함':Math.round(c.mi*100)+'%'],['토양',c.tx< __C[178]?'사질':c.tx< __C[179]?'양토':'점토'],['계절 기온차',(2*c.A).toFixed(1)+'°C'],['비가 몰리는 때',c.s>.15?'여름':c.s<-.15?'겨울':'고른 편'],['강수÷증발요구',c.pet<150?'추워서 판단 안 함':c.ai.toFixed(2)+' (낮을수록 건조)'],['토양 과습',c.wl.toFixed(2)],['산불 지수',c.fire.toFixed(2)]];
+    var v=[['최한월 / 최난월',Math.round(c.Tc)+' / '+Math.round(c.Tw)+'°C'],['건기 (전체 / 최장 연속)',c.dry+' / '+c.run+'개월'],['식생 연료',Math.round(c.fuel*100)+'%'],['하천 범람',c.fl.toFixed(2)],['지표 유출 / 지하수 보충',Math.round(c.sf)+' / '+Math.round(c.rc)+'mm'],['지하수 저장',Math.round(c.gs)+'mm'],['범람 가능 개월',c.flm+'개월'],['100년 화재 / 식생 피복',b.fireCount+'회 / '+Math.round(b.cover*100)+'%'],['강으로 가는 물(연간)',Math.round(T.q0?T.q0[i]:c.q)+'mm'],['하천·범람 보정(경험값)','+'+Math.round(c.sup)+'mm'],['수분충족',c.pet<150?'추워서 판단 안 함':Math.round(c.mi*100)+'%'],['토양',c.tx< __C[178]?'사질':c.tx< __C[179]?'양토':'점토'],['계절 기온차',(2*c.A).toFixed(1)+'°C'],['비가 몰리는 때',c.s>.15?'여름':c.s<-.15?'겨울':'고른 편'],['강수÷증발요구',c.pet<150?'추워서 판단 안 함':c.ai.toFixed(2)+' (낮을수록 건조)'],['토양 과습',c.wl.toFixed(2)],['산불 지수',c.fire.toFixed(2)]];
     return '<div><b>'+BIO[T.bio[i]][0]+'</b> · '+Math.round(c.t)+'°C · '+Math.round(c.p/10)*10+'mm</div><button id="selx" type="button" aria-label="닫기" style="position:sticky;top:0;float:right;width:32px;height:32px">×</button><div><ul style="margin:4px 0;padding-left:18px">'+w.map(function(x){return '<li>'+x.replace(/</g,'&lt;')+'</li>'}).join('')+'</ul>'
       +v.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:10px;max-width:330px"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')
-      +'<svg viewBox="0 0 244 72" style="width:100%;max-width:330px;display:block" role="img" aria-label="월별 기온과 강수">'+o+'<polyline points="'+g+'" fill="none" stroke="#ff8a3d" stroke-width="2"/></svg><div style="font-size:10px;opacity:.8">선: 월 기온 ('+Math.round(c.Tc)+'~'+Math.round(c.Tw)+'°C) · 막대: 월 강수 (최대 '+Math.round(pm)+'mm) · '+(p[1]<0?'남반구':'북반구')+'</div></div>'}
+      +'<svg viewBox="0 0 244 72" style="width:100%;max-width:330px;display:block" role="img" aria-label="월별 기온과 강수">'+o+'<polyline points="'+g+'" fill="none" stroke="#ff8a3d" stroke-width="2"/></svg><div style="font-size:10px;opacity:.8">선: 월 기온 ('+Math.round(c.Tc)+'~'+Math.round(c.Tw)+'°C) · 막대: 월 강수 (최대 '+Math.round(pm)+'mm) · '+(b.south?'남반구':'북반구')+'</div></div>'}
   
   function fireSim(T){if(T.fs)return T.fs;var n=T.vv.length,off=[0],adj=[],i,j;
     for(i=0;i<n;i++){var nl=T.nbr[i];for(j=0;j<nl.length;j++)adj.push(nl[j]);off.push(adj.length)}
@@ -115,7 +115,7 @@
   function lakeSim(T,i){var q=[i],seen={},h,j;seen[i]=1;for(h=0;h<q.length;h++){var l=T.nbr[q[h]];for(j=0;j<l.length;j++)if(T.lk[l[j]]&&!seen[l[j]]){seen[l[j]]=1;q.push(l[j])}}
     var c=climate(T,i,T.vv[i]),R=rustF64('hp_lake_season',[[c.t,c.A,c.sun,T.vv[i][1]<0?-1:1,q.length,__C[129],__C[130]]],13,function(f,p,o){f(p[0],o)}),m=Array.from(R.subarray(0,12)),ev=R[12];
     var mean=m.reduce(function(a,b){return a+b})/12,out={n:q.length,m:m,ev:ev,p:c.p,veg:mean<3?'거의 없음':q.length<6&&mean>12?'수초·갈대 무성':q.length<30?'가장자리 수초대':'얕은 연안에만'};return out}
-  function lakeInfo(T,i){var l=lakeSim(T,i);return '<div>호수 '+l.n+'칸 · 수온 '+Math.round(Math.min.apply(0,l.m))+'~'+Math.round(Math.max.apply(0,l.m))+'°C</div><div>월별 수온 '+l.m.map(Math.round).join(' ')+'</div><div>연 증발 '+Math.round(l.ev)+'mm · 강수 '+Math.round(l.p)+'mm</div><div>수생 식생: '+l.veg+'</div>'}
+  function lakeInfo(l){return '<div>호수 '+l.n+'칸 · 수온 '+Math.round(Math.min.apply(0,l.m))+'~'+Math.round(Math.max.apply(0,l.m))+'°C</div><div>월별 수온 '+l.m.map(Math.round).join(' ')+'</div><div>연 증발 '+Math.round(l.ev)+'mm · 강수 '+Math.round(l.p)+'mm</div><div>수생 식생: '+l.veg+'</div>'}
   function eco(T,i,col){if(T.kind[i]<2||T.lk[i]||!T.bio)return col;
     var r=T.ecoC;if(!r){var n=T.kind.length,off=[0],adj=[],bc=[],k;for(k=0;k<n;k++){adj.push.apply(adj,T.nbr[k]);off.push(adj.length)}BC.forEach(function(c){bc.push(c[0],c[1],c[2])});
       r=T.ecoC=window.__hpOwn(rustF64('hp_eco',[off,adj,T.bio,bc],4*n,function(f,p,o){f.apply(null,p.concat([adj.length,n,BC.length,o]))}));Promise.resolve().then(function(){T.ecoC=null})}

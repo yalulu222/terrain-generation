@@ -1,7 +1,8 @@
+use crate::core_defs::{Grid, Mulberry, grid, hp_climate_geometry, hp_wind_rotate, norm, rnd};
 use crate::crust_map::{hp_crust_map};
-use crate::erosion_rivers::{hp_moist_prep, hp_wind_rotate, hp_wind_smooth};
-use crate::fire_biome::{hp_climate_geometry, hp_ebm_solve, hyp3};
-use crate::grid::{BUF, Mulberry, fbm3, hp_climate_vapor, hp_face_noise, hp_wind_static_batch, ib, land_comps, merge_leaves, norm, pick, rnd, roughen, sea_basins, shape};
+use crate::erosion_rivers::{hp_moist_prep, hp_wind_smooth};
+use crate::fire_biome::{hp_ebm_solve};
+use crate::grid::{BUF, fbm3, hp_climate_vapor, hp_face_noise, hp_wind_static_batch, ib, land_comps, merge_leaves, pick, roughen, sea_basins, shape};
 use crate::terrain_field::{hp_tec_many};
 use crate::water_flow::{hp_flow_vector_project, hp_stress_kernel};
 // 연 강수량 (육지는 시뮬레이션 값 보정, 바다는 위도대 추정)
@@ -161,15 +162,6 @@ pub(crate) fn biome_rule(q:&[f64],p:&[f64])->(f64,u32){
 // 한 타일의 바이옴과 걸린 규칙 번호 (바이옴 + 100*규칙)
 #[no_mangle] pub unsafe extern "C" fn hp_biome_rule(f:*const f64,p:*const f64,out:*mut f64){
     let(b,k)=biome_rule(std::slice::from_raw_parts(f,16),std::slice::from_raw_parts(p,22));*out=b+100.0*k as f64;}
-
-// ===== 기후 지휘부: 바람·해류·최종 기후 (JS WindField / OceanCurrents / climateFinal) =====
-pub(crate) struct Grid<'a>{pub(crate) n:usize,pub(crate) off:Vec<u32>,pub(crate) adj:Vec<u32>,pub(crate) dir:Vec<f32>,pub(crate) v:&'a[f64],pub(crate) offf:&'a[f64],pub(crate) adjf:&'a[f64]}
-pub(crate) fn grid<'a>(v:&'a[f64],nbo:&'a[f64],nbd:&'a[f64])->Grid<'a>{let n=v.len()/3;
-    let off:Vec<u32>=nbo.iter().map(|&x|x as u32).collect();let adj:Vec<u32>=nbd.iter().map(|&x|x as u32).collect();
-    let mut dir=vec![0f32;adj.len()*3];
-    for i in 0..n{for e in off[i] as usize..off[i+1] as usize{let j=adj[e] as usize;let d=[v[3*j]-v[3*i],v[3*j+1]-v[3*i+1],v[3*j+2]-v[3*i+2]];
-        let mut l=hyp3(d);if l==0.0{l=1.0}for k in 0..3{dir[e*3+k]=(d[k]/l) as f32}}}
-    Grid{n,off,adj,dir,v,offf:nbo,adjf:nbd}}
 pub(crate) fn flow_project(g:&Grid,base:&[f64],cond:&[f32],keep:f64,iters:f64)->Vec<f64>{let mut out=vec![0.0;g.n*3];
     hp_flow_vector_project(g.off.as_ptr(),g.adj.as_ptr(),g.dir.as_ptr(),base.as_ptr(),cond.as_ptr(),g.n,keep,iters as i32,out.as_mut_ptr());out}
 // p = [sea, level, seed, mtBlock]
@@ -444,4 +436,3 @@ pub(crate) unsafe extern "C" fn hp_uplift(cent:*const f64,tri:*const f64,stv:*co
         o[i]=(if ac{1.0}else{p[0]})*(p[1]+p[2]*s.max(0.0)+coll)*(1.0+p[5]*(2.0*fb[i]-1.0))*(1.0+p[6]*(2.0*sm-1.0));
     }
 }
-

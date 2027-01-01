@@ -1,8 +1,8 @@
-use crate::color_maps::{Col, WORLD_STORE, hp_lake_temp};
-use crate::grid::{fbm3, fd_cos, fd_sin, vn};
+use crate::color_maps::{WORLD_STORE, hp_lake_temp};
+use crate::core_defs::{CLIM, Col, fd_cos, fd_exp, fd_sin, hyp3};
+use crate::grid::{fbm3, vn};
 use crate::rain_names::{hp_biome};
-use crate::river_graph_finish::{CLIM, RG_OUT, RG_SLOPE};
-use crate::water_flow::{fd_exp};
+use crate::river_graph_finish::{RG_OUT, RG_SLOPE};
 // ===== fireSim: 100년 산불 반복. f/max/cov/cnt: n, a = off[n+1] + adj
 pub(crate) extern "C" fn hp_fire_sim(n: usize, f: *const f32, max: *const f32, a: *const i32, m: usize, cov: *mut f32, cnt: *mut f32) {
     unsafe {
@@ -285,18 +285,6 @@ pub(crate) fn biome_of(v: &[f64], b: &[f64], c: &[f64]) -> u32 {
     if p > b[11] && amp < 14.0 && tc > -2.0 && tw < 23.0 && run == 0.0 { return 5; }
     if tc >= 5.0 && tw >= 21.0 { 8 } else { 4 }
 }
-
-// ---- 기후 기하 / 에너지 균형 / 범람원 ----
-pub(crate) fn hyp3(a:[f64;3])->f64{let m=a.iter().fold(0.0f64,|m,x|m.max(x.abs()));if m==0.0{return 0.0}
- let(mut s,mut c)=(0.0f64,0.0f64);for x in a{let n=x.abs()/m;let y=n*n-c;let t=s+y;c=(t-s)-y;s=t}s.sqrt()*m}
-// k = __C[1455]; out = east(3n), north(3n), lf(n)
-pub(crate) unsafe extern "C" fn hp_climate_geometry(v:*const f64,n:usize,k:f64,out:*mut f64){
- for i in 0..n{let o=i*3;let(px,py,pz)=(*v.add(o),*v.add(o+1),*v.add(o+2));
-  let la=py.asin();let(ex,ez)=(pz,-px);let el=hyp3([ex,0.0,ez]);
-  let(nx,ny,nz)=(-px*py,1.0-py*py,-pz*py);let nl=hyp3([nx,ny,nz]);
-  *out.add(o)=ex/el;*out.add(o+1)=0.0/el;*out.add(o+2)=ez/el;
-  *out.add(3*n+o)=nx/nl;*out.add(3*n+o+1)=ny/nl;*out.add(3*n+o+2)=nz/nl;
-  *out.add(6*n+i)=k*(1.0+(6.0*la).cos());}}
 // k = __C[1437..=1446]; out = xs(60), T(60)
 #[no_mangle] pub unsafe extern "C" fn hp_ebm_solve(k:*const f64,out:*mut f64){
  const M:usize=60;let k=std::slice::from_raw_parts(k,10);let q=340.0;let(a0,bb,dd)=(k[0],k[1],k[2]);let dx=1.0/M as f64;
@@ -469,4 +457,3 @@ pub(crate) unsafe extern "C" fn hp_fu_runoff(q:*const f64,h:*const f64,f:*const 
  let sc=cn as f64/if sr!=0.0{sr}else{1.0};
  for i in 0..k{o[i]=(o[i]*sc) as f32 as f64;}
  o[k]=mean;}
-

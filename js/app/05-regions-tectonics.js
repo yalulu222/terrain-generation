@@ -125,10 +125,9 @@
   ;
   function refreshFieldLattice(W){
     var F=terrainCoarseLevel();if(W.coarse&&W.coarse.F===F)return W.coarse;
-    var g=ico2(F,true),n=g.v.length,flat=new Float64Array(3*n),api=window.__hpRust;g.v.forEach(function(p,i){flat.set(p,3*i)});
-    rfSync(api,W);RF.W=null;
-    var r=rustF64('hp_coarse_lattice',[flat,[MSF,DV.riftD,DV.riftW,G.sea,__C[1205],__C[1206]]],4,function(f,p,o){f(p[0],n,seed>>>0,p[1],o)});
+    RF.W=null;
+    var r=rustF64('hp_world_lattice',[[MSF,DV.riftD,DV.riftW,G.sea,__C[1205],__C[1206]]],4,function(f,p,o){f(F,W.m,W.pa.length,seed>>>0,p[0],o)});
     W.sea=r[0];W.sr=r[1];W.lo=r[2];W.hi=r[3];
-    return W.coarse={F:F,faces:g.faces};
+    return W.coarse={F:F};
   }
 

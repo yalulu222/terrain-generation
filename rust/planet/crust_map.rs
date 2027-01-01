@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
-use crate::grid::{Mulberry, fd_cos, fd_sin, hf, vn};
-use crate::terrain_field::{crust_stage1, fbm_split3, field, fw, gs, norm3, tec, v8_hypot3, wp};
-use crate::water_flow::{C, fd_exp};
+use crate::core_defs::{C, Mulberry, fd_cos, fd_exp, fd_sin, fw, hf, v8_hypot3};
+use crate::grid::{vn};
+use crate::terrain_field::{crust_stage1, fbm_split3, field, gs, norm3, tec, wp};
 // ===== makeCrustMap port, chunk A: adjacency, centres, edge/seam/active classification, cdist, spacing, cdijk =====
 // JS Float32Array storage (convSum, dist) is emulated by rounding to f32 at each store.
 // JS for-in over integer keys is ascending, so adjacency uses BTreeMap (ascending).
@@ -802,4 +802,3 @@ pub(crate) extern "C" fn hp_terrain_field_batch(pts: *const f64, n: usize, seed:
         *oh.add(i) = h;
     } }
 }
-

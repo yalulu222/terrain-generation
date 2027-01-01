@@ -1,11 +1,12 @@
-use crate::water_flow::hp_c_ptr;
-use crate::color_maps::{hp_fw_from_plates, hp_gen_relief_inputs, hp_ico, hp_plate_grid, hp_plate_grid_apply, hp_world_run};
+use crate::color_maps::{hp_fw_from_plates, hp_gen_relief_inputs, hp_gen_topology, hp_grid_store, hp_ico, hp_plate_grid, hp_plate_grid_apply, hp_world_run};
+use crate::core_defs::{CLIM};
 use crate::crust_map::{hp_terrain_field_batch, hp_volcano_list};
 use crate::fire_biome::{hp_climate_cells, hp_climate_inputs};
-use crate::grid::{F, V};
+use crate::grid::{F, V, hp_rng_swap};
 use crate::rain_names::{hp_plates, hp_plates_ptr};
-use crate::river_graph_finish::{CLIM, hp_climate_store};
+use crate::river_graph_finish::{NB, hp_climate_store, hp_mesh_derive};
 use crate::terrain_field::{hp_fw_nplate};
+use crate::water_flow::{hp_c_ptr};
 // ===== 판 생성 지휘: 인접 그래프 → 판·지각·응력 → 격자를 Rust 호출 한 번으로 =====
 pub(crate) static mut PLATE_NB:(Vec<f64>,Vec<f64>)=(Vec::new(),Vec::new());
 
@@ -214,3 +215,37 @@ pub(crate) static mut COARSE:Vec<Vec<f64>>=Vec::new();
  let mut q=|t:f64|*h.select_nth_unstable_by((t*(n-1) as f64).floor() as usize,|a,b|a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)).1;
  let(sr,lo,hi)=(q(k[3]),q(k[4]),q(k[5]));let o=std::slice::from_raw_parts_mut(out,4);
  o[0]=(sr-lo)/if hi-lo!=0.0{hi-lo}else{1.0};o[1]=sr;o[2]=lo;o[3]=hi;}
+
+// ===== 지형 생성 지휘: 격자 저장 → 위상 → 설정 조립 → 생성. JS 는 설정값 원본만 넘긴다 =====
+// dv: DVS 순서의 설정값, ep: level, seed, sea, G.sea, W.coarse.F, W.lo, W.hi, G.tmp, G.wet, erode?1:0, MSF, SUBS_MODE, G.eqh, OKLAT, W.m, W.pa.length, Math.pow(MSF,__C[1647]), n, K
+#[no_mangle] pub unsafe extern "C" fn hp_run_terrain(dv:*const f64,nv:usize,ep:*const f64,out:*mut f64){
+ let d=std::slice::from_raw_parts(dv,nv);let e=std::slice::from_raw_parts(ep,19);
+ let c=std::slice::from_raw_parts(hp_c_ptr() as *const f64,2030);
+ let round=|x:f64|(x+0.5).floor();
+ let(level,n,k)=(e[0],e[17] as usize,e[18] as usize);
+ let seed_u=e[1] as i64 as u32;
+ hp_grid_store();hp_mesh_derive(n as _,k as _);hp_gen_topology(n as _,k as _);
+ let cn0=(&*std::ptr::addr_of!(NB))[1][0] as f64;
+ let sut=if d[113]>0.0&&d[115]>0.0{1.0}else{0.0};
+ let ha=round((round(c[88]*level/c[89])+1.0)*d[122]).max(1.0);
+ let hm=round(c[86]*level/c[87]).max(3.0).max(ha);
+ let s=[d[99],d[100],d[101],d[102],d[103],d[104],d[105],e[2],d[55],d[56],(seed_u as f64),d[115],d[116],cn0,d[85],d[86],d[87],d[58],d[57],sut,e[3],e[4],level,e[10],d[111],d[112],e[5],e[6],1.5e300,d[60],d[61],d[120],d[128],d[124],e[7],d[0],e[8],e[9],d[106],c[1565]/level,d[4],d[129],d[5],d[6],e[11],d[11],d[12],d[10],0.0,d[2],d[3],d[7],d[107],d[108],d[96],d[110],d[109],e[1],d[97],d[119],d[98],d[117],d[118],d[21],d[22],d[95],d[94],e[12],d[1],d[125],d[127],hm,ha,d[123],d[121],d[126],d[8],round(level/24.0).max(2.0),d[9],d[13],d[14],d[15],d[16],d[81],d[80],d[82],d[83],2.5e300,d[69],d[70],d[71],e[16],round(c[1642]*(n as f64/10.0).sqrt()).max(1.0),e[13],d[66],d[68],d[67],d[62],d[63],d[64],d[65],3.5e300,round(level*c[1707]).max(2.0),4.5e300,e[13]];
+ let bio=[d[72],d[73],d[77],d[78],d[17],d[75],d[74],d[18],d[19],d[76],d[20],d[79]];
+ let(cl,dl)=(vec![0.0;k],vec![0.0;n]);
+ let mut raw=Vec::new();
+ let blocks:[&[f64];10]=[&*std::ptr::addr_of!(COARSE_F),&[],&[],&[],&[],&[],&[],&bio,&cl,&dl];
+ for b in blocks{raw.push(b.len() as f64);raw.extend_from_slice(b);}
+ let vp=[d[59],d[84],d[88],d[89],d[90],d[91],d[93],d[92],e[10],d[111],d[112],level];
+ let mp=[n as f64,k as f64,e[14],e[15],seed_u as f64,sut];
+ let prev=hp_rng_swap((e[1]*173.0+5.0) as i64 as u32);
+ hp_generate_terrain(s.as_ptr(),s.len(),raw.as_ptr(),raw.len(),c.as_ptr(),c.len(),vp.as_ptr(),mp.as_ptr(),out);
+ hp_rng_swap(prev);}
+
+// coarse 격자와 높이 분포: 격자 생성, 판 데이터 적용, 해수면 계산. 면은 지형 생성용으로 보관
+static mut COARSE_F:Vec<f64>=Vec::new();
+#[no_mangle] pub unsafe extern "C" fn hp_world_lattice(freq:usize,m:usize,np:usize,seed:u32,k:*const f64,out:*mut f64){
+ hp_ico(freq as _);
+ let v=(&*std::ptr::addr_of!(V)).clone();
+ *std::ptr::addr_of_mut!(COARSE_F)=(&*std::ptr::addr_of!(F)).iter().map(|&x|x as f64).collect();
+ hp_plate_grid_apply();hp_fw_from_plates(m as _);hp_fw_nplate(np as _);
+ hp_coarse_lattice(v.as_ptr(),v.len()/3,seed,k,out);}

@@ -1,13 +1,13 @@
-use crate::water_flow::hp_c_ptr;
-use crate::color_maps::{Col};
+use crate::core_defs::{CLIM, Col, RNG, Rgb, fw, grid, hp_climate_geometry, hp_wind_rotate, hyp3, mix};
 use crate::crust_map::{hp_terrain_field_batch, hp_terrain_volcano_batch};
-use crate::erosion_rivers::{hp_anabranch, hp_calm, hp_chains, hp_coast_current, hp_dampness, hp_delta, hp_drain_ends, hp_hydro_lakes, hp_interior_relief, hp_moist_prep, hp_old_belts, hp_pit_fill, hp_rift_islands, hp_river_basins, hp_river_cleanup, hp_river_tiles, hp_settle, hp_shape_land, hp_tile_finish, hp_wind_rotate};
-use crate::fire_biome::{hp_carve, hp_climate_cells, hp_climate_geometry, hp_ebm_solve, hp_fu_runoff, hp_space_rivers, hyp3};
-use crate::grid::{RNG, fbm3, hp_climate_firstpass, hp_wind_static_batch, vn};
-use crate::rain_names::{grid, hp_climate_final, hp_climate_init, hp_land_rank, hp_rain_field, hp_sample_map, hp_uplift, hp_vol_grid, hp_vol_grid_ptr, ocean_solve, wind_apply};
-use crate::terrain_field::{fw, hp_tec_many};
-use crate::water_flow::{hp_river_channel_select, hp_tree_kernel};
+use crate::erosion_rivers::{hp_anabranch, hp_calm, hp_chains, hp_coast_current, hp_dampness, hp_delta, hp_drain_ends, hp_hydro_lakes, hp_interior_relief, hp_moist_prep, hp_old_belts, hp_pit_fill, hp_rift_islands, hp_river_basins, hp_river_cleanup, hp_river_tiles, hp_settle, hp_shape_land, hp_tile_finish};
+use crate::fire_biome::{hp_carve, hp_climate_cells, hp_ebm_solve, hp_fu_runoff, hp_space_rivers};
+use crate::grid::{fbm3, hp_climate_firstpass, hp_wind_static_batch, vn};
+use crate::rain_names::{hp_climate_final, hp_climate_init, hp_land_rank, hp_rain_field, hp_sample_map, hp_uplift, hp_vol_grid, hp_vol_grid_ptr, ocean_solve, wind_apply};
+use crate::terrain_field::{hp_tec_many};
+use crate::water_flow::{hp_c_ptr, hp_river_channel_select, hp_tree_kernel};
 // ===== 강 그래프 (JS RG): 마디·구간·줄기·수계 =====
+pub(crate) static mut SEGQ:Vec<[i32;2]>=Vec::new(); // 구간별 [차수, 수계]
 pub(crate) static mut RG_JSON:String=String::new();
 pub(crate) static mut RG_OUT:Vec<f64>=Vec::new();
 pub(crate) static mut RG_SLOPE:Vec<f64>=Vec::new();
@@ -99,6 +99,7 @@ pub(crate) unsafe extern "C" fn hp_river_graph(f:*const f64,v:*const f64,off:*co
     j.push_str("],\"nodes\":[");
     for(i,x) in nodes.iter().enumerate(){if i>0{j.push(',')}j.push_str(&format!("{{\"id\":{i},\"corner\":{},\"kind\":\"{}\",\"inSegs\":{},\"outSeg\":{},\"outSegs\":{},\"streamOrder\":{}}}",x.corner,x.kind,jl(&x.ins),x.outs.first().map_or(-1,|&q|q as i64),jl(&x.outs),x.order))}
     j.push_str("],\"segs\":[");
+    unsafe{(*std::ptr::addr_of_mut!(SEGQ)).clear();(*std::ptr::addr_of_mut!(SEGQ)).extend(segs.iter().map(|g|[g.order as i32,g.system as i32]));}
     for(i,g) in segs.iter().enumerate(){if i>0{j.push(',')}
         j.push_str(&format!("{{\"id\":{i},\"from\":{},\"to\":{},\"corners\":{},\"river\":{},\"length\":{},\"discharge\":{},\"dischargeIn\":{},\"width\":{},\"streamOrder\":{},\"basinArea\":{},\"drop\":{},\"slope\":{},\"slopeNorm\":{},\"system\":{},\"next\":{},\"nexts\":{}",g.from,g.to,jl(&g.corners),g.river,jn(g.len),jn(g.d),jn(g.din),jn(g.width),g.order,jn(g.basin),jn(g.drop),jn(g.slope),jn(g.slope/med),g.system,next[i],jl(&nodes[g.to].outs)));
         if g.dist{j.push_str(&format!(",\"dist\":true,\"share\":{}",jn(g.share)));if g.rejoin{j.push_str(",\"rejoins\":true")}}
@@ -565,13 +566,8 @@ pub(crate) fn view_ss(a:f64,b:f64,x:f64)->f64{let t=((x-a)/(b-a)).clamp(0.0,1.0)
  let mut wt=[0.0f64;12];let mut ws=0.0;
  for k in 0..12{let c=((k as f64-6.0)/12.0*6.2832).cos();wt[k]=p[5].max(1.0+p[6]*p[0]*p[4]*c);ws+=wt[k];o[12+k]=p[2]+p[3]*p[4]*c;}
  for k in 0..12{o[k]=p[1]*wt[k]/ws;}}
-
-// ===== 지형 색: 기후 값을 Rust에 보관하고 타일 색을 여기서 계산 =====
-pub(crate) static mut CLIM:(u32,Vec<f64>)=(0,Vec::new());
 #[no_mangle] pub unsafe extern "C" fn hp_climate_store(p:*const f64,n:usize,id:u32){let c=&mut *std::ptr::addr_of_mut!(CLIM);c.0=id;c.1.clear();c.1.extend_from_slice(std::slice::from_raw_parts(p,48*n));}
 #[no_mangle] pub unsafe extern "C" fn hp_climate_held()->u32{(*std::ptr::addr_of!(CLIM)).0}
-pub(crate) type Rgb=[f64;3];
-pub(crate) fn mix(a:Rgb,b:Rgb,t:f64)->Rgb{[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
 // inp: 타일당 [ht,kind,lk,vo,vs,dl,bio,pr,gw,rw,x,y,z] · off/adj: 이웃 · k: [sea,DEPTHK,tmpo,weto,t0,t1,t2,seed] 뒤에 색 목록
 #[no_mangle] pub unsafe extern "C" fn hp_terrain_color(inp:*const f64,off:*const f64,adj:*const f64,m_adj:usize,k:*const f64,nk:usize,n:usize,out:*mut f64){
  let a=std::slice::from_raw_parts(inp,13*n);let off=std::slice::from_raw_parts(off,n+1);let adj=std::slice::from_raw_parts(adj,m_adj);
@@ -630,3 +626,25 @@ pub(crate) fn mix(a:Rgb,b:Rgb,t:f64)->Rgb{[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t
    let j=0.96+0.08*vn(p[0]*60.0,p[1]*60.0,p[2]*60.0,seed);[(c[0]*j).min(1.0),(c[1]*j).min(1.0),(c[2]*j).min(1.0)]};
   o[3*i..3*i+3].copy_from_slice(&c);}}
 
+// 강 그래프 결과를 화면이 쓰는 형식의 배열로 나눠 둠
+// 0~4: cornerSeg cornerBasin cornerOrder catchment faceArea, 5~13: segStart segIds mainSeg flow flowNear hops nearest basin coastal
+static mut RGT:(Vec<Vec<i32>>,Vec<Vec<f32>>,Vec<Vec<u8>>,Vec<(u8,usize)>)=(Vec::new(),Vec::new(),Vec::new(),Vec::new());
+#[no_mangle] pub unsafe extern "C" fn hp_rg_split(n:usize,k:usize,len:usize){
+ let b=&(&*std::ptr::addr_of!(RG_OUT))[..len];let tr=&b[5*k..len-1];
+ let t=&mut *std::ptr::addr_of_mut!(RGT);t.0.clear();t.1.clear();t.2.clear();t.3.clear();
+ // 종류: 0 i32, 1 f32, 2 u8 (JS 형식 배열 변환과 같게: 정수는 버림, 무한대·NaN 은 0)
+ let col=|j:usize|&tr[j*n+4..(j+1)*n+4];
+ let ids=tr[2] as usize;
+ let parts:[(u8,&[f64]);14]=[(0,&b[..k]),(0,&b[k..2*k]),(2,&b[2*k..3*k]),(1,&b[3*k..4*k]),(1,&b[4*k..5*k]),
+  (0,&tr[3..n+4]),(0,&tr[8*n+4..8*n+4+ids]),(0,col(1)),(1,col(2)),(1,col(3)),(2,col(4)),(0,col(5)),(0,col(6)),(2,col(7))];
+ let int=|x:f64|if x.is_finite(){x as i64}else{0};
+ for(kind,s) in parts{
+  let at=match kind{0=>{t.0.push(s.iter().map(|&x|int(x) as i32).collect());t.0.len()-1}
+   1=>{t.1.push(s.iter().map(|&x|x as f32).collect());t.1.len()-1}
+   _=>{t.2.push(s.iter().map(|&x|int(x) as u8).collect());t.2.len()-1}};
+  t.3.push((kind,at));}}
+#[no_mangle] pub unsafe extern "C" fn hp_rg_kind(i:usize)->u32{(&*std::ptr::addr_of!(RGT)).3[i].0 as u32}
+#[no_mangle] pub unsafe extern "C" fn hp_rg_col(i:usize)->*const u8{let t=&*std::ptr::addr_of!(RGT);let(k,a)=t.3[i];
+ match k{0=>t.0[a].as_ptr() as *const u8,1=>t.1[a].as_ptr() as *const u8,_=>t.2[a].as_ptr()}}
+#[no_mangle] pub unsafe extern "C" fn hp_rg_col_len(i:usize)->usize{let t=&*std::ptr::addr_of!(RGT);let(k,a)=t.3[i];
+ match k{0=>t.0[a].len(),1=>t.1[a].len(),_=>t.2[a].len()}}

@@ -1,11 +1,9 @@
 use std::collections::HashMap;
+use crate::core_defs::{Mulberry, RNG, cross, fd_cos, fd_sin, norm, rnd};
 // hex_planet 이식 1단계: ico2 구면 격자 (JS와 정점·면 순서 동일)
 pub(crate) static mut IN:[f64;96]=[0.0;96]; // 정점 12개(36) + 면 20개(60)
 pub(crate) static mut V:Vec<f64>=Vec::new();
 pub(crate) static mut F:Vec<u32>=Vec::new();
-// V8의 Math.hypot와 같은 순서로 계산
-pub(crate) fn norm(p:[f64;3])->[f64;3]{let m=p.iter().fold(0.0f64,|m,x|m.max(x.abs()));let(mut s,mut c)=(0.0f64,0.0f64);
- for x in p{let n=x.abs()/m;let y=n*n-c;let t=s+y;c=(t-s)-y;s=t}let l=s.sqrt()*m;[p[0]/l,p[1]/l,p[2]/l]}
 #[no_mangle] pub extern "C" fn input()->*mut f64{unsafe{std::ptr::addr_of_mut!(IN) as *mut f64}}
 #[no_mangle] pub extern "C" fn build(n:usize){unsafe{
  let a=&*std::ptr::addr_of!(IN);let v=&mut *std::ptr::addr_of_mut!(V);let f=&mut *std::ptr::addr_of_mut!(F);v.clear();f.clear();
@@ -20,13 +18,9 @@ pub(crate) fn norm(p:[f64;3])->[f64;3]{let m=p.iter().fold(0.0f64,|m,x|m.max(x.a
 #[no_mangle] pub extern "C" fn faces()->*const u32{unsafe{(*std::ptr::addr_of!(F)).as_ptr()}}
 #[no_mangle] pub extern "C" fn vlen()->usize{unsafe{(*std::ptr::addr_of!(V)).len()}}
 #[no_mangle] pub extern "C" fn flen()->usize{unsafe{(*std::ptr::addr_of!(F)).len()}}
-
-// 2단계: 시드 난수(mulberry)와 값 노이즈 (JS mulberry, hf, vn, fbm3 대응)
-pub struct Mulberry(pub(crate) u32,pub(crate) bool); // true: JS의 R 스트림(rnd)을 그대로 사용
 impl Mulberry{pub fn new(a:u32)->Self{Self(a,false)}
  pub fn next(&mut self)->f64{if self.1{return unsafe{rnd()};}self.0=self.0.wrapping_add(0x6D2B79F5);let a=self.0;
   let mut t=(a^(a>>15)).wrapping_mul(1|a);t=t.wrapping_add((t^(t>>7)).wrapping_mul(61|t))^t;(t^(t>>14)) as f64/4294967296.0}}
-pub(crate) fn hf(h:u32)->f64{let mut h=(h^(h>>13)).wrapping_mul(1274126177);h^=h>>16;h as f64/4294967295.0}
 #[no_mangle] pub extern "C" fn vn(x:f64,y:f64,z:f64,seed:u32)->f64{
  let(xi,yi,zi)=(x.floor(),y.floor(),z.floor());let s=|t:f64|t*t*(3.0-2.0*t);let(fx,fy,fz)=(s(x-xi),s(y-yi),s(z-zi));
  let a=(xi as i64 as u32).wrapping_mul(374761393).wrapping_add(seed.wrapping_mul(144665));
@@ -74,9 +68,6 @@ pub(crate) extern "C" fn roughen(m:usize,edges:usize,ns:usize,np:usize,wob:f64,s
    for &u in tiles{for &w in nb(u){let t=out[w as usize];if t as usize!=*plate{cnt[t as usize]+=1;if cnt[t as usize]>bc{bc=cnt[t as usize];best=t}}}}
    if best>=0{for &u in tiles{out[u]=best}}}}
  a.clear();a.extend_from_slice(&out);a.as_ptr()}}
-
-// 4단계: 판 모양 (JS shapePlates 대응). BUF: 좌표 3m | 난수 6np, I: off m+1 | adj | seeds np | target np. 결과: I=pl, BUF=gt
-pub(crate) fn cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
 #[no_mangle] pub extern "C" fn shape(m:usize,edges:usize,np:usize,seed:u32){unsafe{
  let buf=&mut *std::ptr::addr_of_mut!(BUF);let ib=&mut *std::ptr::addr_of_mut!(I);
  let off=ib[..m+1].to_vec();let adj=ib[m+1..m+1+edges].to_vec();let base_i=m+1+edges;
@@ -130,10 +121,7 @@ pub(crate) fn cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]
 // 5단계: 대륙 판 고르기 (JS pickContinentalPlates 대응). 난수는 JS의 R()을 그대로 호출.
 // I: off m+1 | adj | pl m | ac np | 첫 판, BUF: 좌표 3m | 상수 16. 결과: I = 판별 대륙 여부(0/1)
 #[link(wasm_import_module="env")] extern "C"{pub(crate) fn mark(i:u32);}
-// 시드 난수(mulberry32). hp_rng_swap 은 상태를 바꾸고 이전 상태를 돌려줌
-pub(crate) static mut RNG:u32=0;
 #[no_mangle] pub unsafe extern "C" fn hp_rng_swap(s:u32)->u32{let p=RNG;RNG=s;p}
-pub(crate) unsafe fn rnd()->f64{RNG=RNG.wrapping_add(0x6D2B79F5);let a=RNG;let mut t=(a^(a>>15)).wrapping_mul(1|a);t=t.wrapping_add((t^(t>>7)).wrapping_mul(61|t))^t;(t^(t>>14)) as f64/4294967296.0}
 #[no_mangle] pub extern "C" fn pick(mode:u32,m:usize,edges:usize,np:usize,share:f64){unsafe{
  let buf=&*std::ptr::addr_of!(BUF);let ib=&mut *std::ptr::addr_of_mut!(I);
  let off=&ib[..m+1];let adj=&ib[m+1..m+1+edges];let b0=m+1+edges;let pl=&ib[b0..b0+m];
@@ -261,19 +249,27 @@ pub(crate) fn or1(v:f64)->f64{if v==0.0||v.is_nan(){1.0}else{v}}
    for c in 0..3{out[s*3+c]=col[c]+q[6+c]}}}
  *b=out;}}
 // BUF: 법선 3V | 좌표 3V | 상수 6. 결과: 법선 3V (V = nv + r)
-#[no_mangle] pub extern "C" fn smooth_norm(nv:usize,r:usize,k:usize){unsafe{let b=&mut *std::ptr::addr_of_mut!(BUF);let ib=ib();
- let ids=&ib[2*nv..2*nv+r];let f=&ib[2*nv+r..2*nv+r+3*k];let cls=&ib[2*nv+r+3*k..];let v=nv+r;
- let mut na=b[..3*v].to_vec();let pos=&b[3*v..6*v];let q=&b[6*v..];let wet=|t:usize|cls[t]!=1;
- let get=|a:&[f64],o:usize|[a[o*3],a[o*3+1],a[o*3+2]];let unit=|p:[f64;3]|{let l=or1(hyp(p));[p[0]/l,p[1]/l,p[2]/l]};
- let put=|a:&mut Vec<f64>,o:usize,p:[f64;3]|for c in 0..3{a[o*3+c]=p[c] as f32 as f64};
- let mut acc=vec![0.0f32;3*k];
- for i in 0..nv{if wet(i){continue}let(rs,m)=(ib[i] as usize,ib[nv+i] as usize);for s in rs..rs+m{let c=ids[s] as usize*3;for d in 0..3{acc[c+d]=(acc[c+d] as f64+na[(nv+s)*3+d]) as f32}}}
- for i in 0..nv{let(rs,m)=(ib[i] as usize,ib[nv+i] as usize);
-  if wet(i){put(&mut na,i,unit(get(pos,i)));for s in rs..rs+m{put(&mut na,nv+s,unit(get(pos,nv+s)))}continue}
-  for s in rs..rs+m{let o=nv+s;let fc=ids[s] as usize;let c=fc*3;put(&mut na,o,unit([acc[c] as f64,acc[c+1] as f64,acc[c+2] as f64]));
-   if f[c..c+3].iter().any(|&t|wet(t as usize)){let(n,p)=(get(&na,o),unit(get(pos,o)));
-    put(&mut na,o,unit([q[0]*n[0]+q[1]*p[0],q[2]*n[1]+q[3]*p[1],q[4]*n[2]+q[5]*p[2]]))}}}
- *b=na;}}
+/// 지형 메시 법선: 면 법선 누적(THREE computeVertexNormals 와 동일) → 육지 평활 → 강조. 결과는 na(f32, 정점 nt개)
+#[no_mangle] pub unsafe extern "C" fn hp_mesh_normals(pos:*const f32,nt:usize,idx:*const u32,ni:usize,rs:*const u32,nv:usize,ids:*const u32,faces:*const u32,k:usize,wet:*const u8,q:*const f64,na:*mut f32){
+ use core::slice::{from_raw_parts as sl,from_raw_parts_mut as slm};
+ let(ps,ix,rs,f,wet,q)=(sl(pos,3*nt),sl(idx,ni),sl(rs,nv+1),sl(faces,3*k),sl(wet,nv),sl(q,6));let ids=sl(ids,rs[nv] as usize);
+ {let n=slm(na,3*nt);n.fill(0.0);
+  for t in ix.chunks_exact(3){let p=|i:u32,d:usize|ps[i as usize*3+d] as f64;
+   let a=[0,1,2].map(|d|p(t[2],d)-p(t[1],d));let b=[0,1,2].map(|d|p(t[0],d)-p(t[1],d));
+   let c=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+   for &i in t{for d in 0..3{let o=i as usize*3+d;n[o]=(n[o] as f64+c[d]) as f32}}}
+  for v in n.chunks_exact_mut(3){let x=[v[0] as f64,v[1] as f64,v[2] as f64];let l=(x[0]*x[0]+x[1]*x[1]+x[2]*x[2]).sqrt();let s=1.0/if l==0.0||l.is_nan(){1.0}else{l};for d in 0..3{v[d]=(x[d]*s) as f32}}
+  let unit=|a:&[f32],o:usize|{let p=[a[3*o] as f64,a[3*o+1] as f64,a[3*o+2] as f64];let l=or1(hyp(p));[p[0]/l,p[1]/l,p[2]/l]};
+  let put=|a:&mut [f32],o:usize,p:[f64;3]|for c in 0..3{a[o*3+c]=p[c] as f32};
+  let mut acc=vec![0.0f32;3*k];
+  for i in 0..nv{if wet[i]!=0{continue}for s in rs[i] as usize..rs[i+1] as usize{let c=ids[s] as usize*3;for d in 0..3{acc[c+d]=(acc[c+d] as f64+n[(nv+s)*3+d] as f64) as f32}}}
+  for i in 0..nv{let r=rs[i] as usize..rs[i+1] as usize;
+   if wet[i]!=0{put(n,i,unit(ps,i));for s in r{put(n,nv+s,unit(ps,nv+s))}continue}
+   for s in r{let o=nv+s;let fc=ids[s] as usize;put(n,o,unit(&acc,fc));
+    if f[3*fc..3*fc+3].iter().any(|&t|wet[t as usize]!=0){let(a,p)=([n[3*o] as f64,n[3*o+1] as f64,n[3*o+2] as f64],unit(ps,o));
+     put(n,o,unit_of([q[0]*a[0]+q[1]*p[0],q[2]*a[1]+q[3]*p[1],q[4]*a[2]+q[5]*p[2]]))}}}}
+ crate::color_maps::hp_norm_boost(na,pos,nt);}
+fn unit_of(p:[f64;3])->[f64;3]{let l=or1(hyp(p));[p[0]/l,p[1]/l,p[2]/l]}
 
 // ---- 이식 2단계: 면 노이즈 커널 (JS 2578~2584행의 fallback 식과 동일 순서) ----
 #[no_mangle] pub extern "C" fn hp_alloc_f64(n:usize)->*mut f64{let mut v=vec![0f64;n];let p=v.as_mut_ptr();std::mem::forget(v);p}
@@ -297,35 +293,6 @@ pub(crate) extern "C" fn hp_wind_static_batch(pc:*const f64,pcs:*mut f64,psn:*mu
   *psn.add(i)=fd_sin(th);
   *psp.add(i)=0.85+0.4*fbm3(x*2.3+3.0,y*2.3+17.0,z*2.3+8.0,s);
  }}}
-
-// ---- V8(fdlibm) 호환 sin/cos: |x| <= pi/4 커널 경로 (V8 Math.sin/cos와 비트 일치) ----
-pub(crate) fn fd_hi(x:f64)->i32{(x.to_bits()>>32) as i32}
-pub(crate) fn fd_ksin(x:f64,y:f64,iy:i32)->f64{
- const S1:f64=-1.66666666666666324348e-01;const S2:f64=8.33333333332248946124e-03;
- const S3:f64=-1.98412698298579493134e-04;const S4:f64=2.75573137070700676789e-06;
- const S5:f64=-2.50507602534068634195e-08;const S6:f64=1.58969099521155010221e-10;
- let ix=fd_hi(x)&0x7fffffff;
- if ix<0x3e400000 && (x as i32)==0 {return x}
- let z=x*x;let v=z*x;let r=S2+z*(S3+z*(S4+z*(S5+z*S6)));
- if iy==0 {x+v*(S1+z*r)} else {x-((z*(0.5*y-v*r)-y)-v*S1)}
-}
-pub(crate) fn fd_kcos(x:f64,y:f64)->f64{
- const C1:f64=4.16666666666666019037e-02;const C2:f64=-1.38888888888741095749e-03;
- const C3:f64=2.48015872894767294178e-05;const C4:f64=-2.75573143513906633035e-07;
- const C5:f64=2.08757232129817482790e-09;const C6:f64=-1.13596475577881948265e-11;
- let ix=fd_hi(x)&0x7fffffff;
- if ix<0x3e400000 && (x as i32)==0 {return 1.0}
- let z=x*x;let r=z*(C1+z*(C2+z*(C3+z*(C4+z*(C5+z*C6)))));
- if ix<0x3FD33333 {1.0-(0.5*z-(z*r-x*y))}
- else{
-  let qx=if ix>0x3fe90000 {0.28125} else {f64::from_bits((((ix-0x00200000) as u64)<<32))};
-  let hz=0.5*z-qx;let a=1.0-qx;a-(hz-(z*r-x*y))
- }
-}
-pub(crate) fn fd_sin(x:f64)->f64{let ix=fd_hi(x)&0x7fffffff;
- if ix<=0x3fe921fb {fd_ksin(x,0.0,0)} else {x.sin()}}
-pub(crate) fn fd_cos(x:f64)->f64{let ix=fd_hi(x)&0x7fffffff;
- if ix<=0x3fe921fb {fd_kcos(x,0.0)} else {x.cos()}}
 
 // ---- 공통 할당 헬퍼 (JS의 hp_alloc_*/hp_free_*) ----
 macro_rules! alloc_pair{($a:ident,$f:ident,$t:ty)=>{
@@ -415,4 +382,3 @@ pub(crate) extern "C" fn hp_climate_vapor(off:*const u32,edges:*const u32,weight
   }
   it as i32
  }}
-

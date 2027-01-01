@@ -1,11 +1,14 @@
+use std::collections::BTreeMap;
+use crate::grid::{Mulberry, fd_cos, fd_sin, hf, vn};
+use crate::terrain_field::{crust_stage1, fbm_split3, field, fw, gs, norm3, tec, v8_hypot3, wp};
+use crate::water_flow::{C, fd_exp};
 // ===== makeCrustMap port, chunk A: adjacency, centres, edge/seam/active classification, cdist, spacing, cdijk =====
 // JS Float32Array storage (convSum, dist) is emulated by rounding to f32 at each store.
 // JS for-in over integer keys is ascending, so adjacency uses BTreeMap (ascending).
 // Math.acos is f64::acos here; V8's fdlibm acos is NOT ported yet (possible last-bit differences).
-use std::collections::BTreeMap;
 
 // JS heap(): binary min-heap on f64 priorities, i32 ids; pop returns the id
-pub struct Heap { p: Vec<f64>, id: Vec<i32>, n: usize }
+pub struct Heap { pub(crate) p: Vec<f64>, pub(crate) id: Vec<i32>, pub(crate) n: usize }
 impl Heap {
     pub fn new() -> Self { Heap { p: vec![0.0; 1 << 16], id: vec![0; 1 << 16], n: 0 } }
     pub fn push(&mut self, p: f64, id: i32) {
@@ -52,7 +55,7 @@ impl Heap {
 }
 
 // JS cdijk(srcs, speed, own). use_own=false means speed/own are null in JS.
-fn cdijk(rc: usize, adj: &[Vec<(usize, u32)>], centers: &[[f64; 3]], srcs: &[usize],
+pub(crate) fn cdijk(rc: usize, adj: &[Vec<(usize, u32)>], centers: &[[f64; 3]], srcs: &[usize],
              speed: &[f64], own: &mut [i32], use_own: bool) -> Vec<f64> {
     let mut dist = vec![f64::INFINITY; rc];
     let mut done = vec![0u8; rc];
@@ -91,7 +94,7 @@ pub struct ChunkA {
 }
 
 // pa_w: 3 per plate (w axis), pa_s: speed per plate, both from JS pa[]
-fn crust_chunk_a(n: usize, rp: &[f64], nb_off: &[u32], nb_adj: &[u32], pl: &[i32],
+pub(crate) fn crust_chunk_a(n: usize, rp: &[f64], nb_off: &[u32], nb_adj: &[u32], pl: &[i32],
                      pa_w: &[[f64; 3]], pa_s: &[f64], elig_flag: &[bool], eligible: &[u32],
                      owner: &[i32], rc: usize, conv_thr: f64, spacing_min: f64) -> ChunkA {
     let _ = n;
@@ -187,16 +190,16 @@ pub struct ChunkB {
     pub cores: usize, pub regions: usize, pub coverage: f64,
 }
 
-#[inline] fn f32r(x: f64) -> f64 { (x as f32) as f64 }
+#[inline] pub(crate) fn f32r(x: f64) -> f64 { (x as f32) as f64 }
 
-#[inline] fn vel_of(rp: &[f64], pl: &[i32], pa_w: &[[f64; 3]], pa_s: &[f64], t: usize) -> [f64; 3] {
+#[inline] pub(crate) fn vel_of(rp: &[f64], pl: &[i32], pa_w: &[[f64; 3]], pa_s: &[f64], t: usize) -> [f64; 3] {
     let w = pa_w[pl[t] as usize];
     let sp = pa_s[pl[t] as usize];
     let p = [rp[3 * t], rp[3 * t + 1], rp[3 * t + 2]];
     [(w[1] * p[2] - w[2] * p[1]) * sp, (w[2] * p[0] - w[0] * p[2]) * sp, (w[0] * p[1] - w[1] * p[0]) * sp]
 }
 
-fn crust_chunk_b(n: usize, rp: &[f64], nb_off: &[u32], nb_adj: &[u32], pl: &[i32],
+pub(crate) fn crust_chunk_b(n: usize, rp: &[f64], nb_off: &[u32], nb_adj: &[u32], pl: &[i32],
                      pa_c: &[bool], pa_w: &[[f64; 3]], pa_s: &[f64], elig_flag: &[bool], eligible: &[u32],
                      owner: &[i32], a: &ChunkA, rc: usize, region_plate: &[i32], seed_ids: &[i32],
                      rng: &mut Mulberry, mt: &MtParams, crust_cores: f64, crust_shape: f64, coverage: f64,
@@ -584,10 +587,10 @@ fn crust_chunk_b(n: usize, rp: &[f64], nb_off: &[u32], nb_adj: &[u32], pl: &[i32
 }
 
 // ===== makeCrustMap 연결: 입력/출력은 f64 버퍼 =====
-static mut CR_OUT: Vec<f64> = Vec::new();
+pub(crate) static mut CR_OUT: Vec<f64> = Vec::new();
 // d = rp[3n], pa(w.x,w.y,w.z,speed,cont)[5np], mt[12], crust_cells, cores, shape, coverage, conv_thr, spacing_min
 // a = off[n+1], adj[m], pl[n]
-extern "C" fn hp_crust_map(d: *const f64, a: *const i32, n: usize, m: usize, np: usize, seed: u32) -> *const f64 {
+pub(crate) extern "C" fn hp_crust_map(d: *const f64, a: *const i32, n: usize, m: usize, np: usize, seed: u32) -> *const f64 {
     let d = unsafe { std::slice::from_raw_parts(d, 3 * n + 5 * np + 18) };
     let a = unsafe { std::slice::from_raw_parts(a, 2 * n + 1 + m) };
     let rp = &d[..3 * n];
@@ -621,8 +624,8 @@ extern "C" fn hp_crust_map(d: *const f64, a: *const i32, n: usize, m: usize, np:
 }
 
 // ===== volcanoList 포팅. k = __C[951..=1002], d = [volMin,volN,hot,hsLen,hsIsle,hsPeak,hsWander,hsStep,msf,riftD,riftW,level,np]
-static mut VO_OUT: Vec<f64> = Vec::new();
-extern "C" fn hp_volcano_list(k: *const f64, d: *const f64, cont: *const u8, omega: *const f64, seed: u32) -> usize {
+pub(crate) static mut VO_OUT: Vec<f64> = Vec::new();
+pub(crate) extern "C" fn hp_volcano_list(k: *const f64, d: *const f64, cont: *const u8, omega: *const f64, seed: u32) -> usize {
     let k = unsafe { std::slice::from_raw_parts(k, 52) };
     let c = |i: usize| k[i - 951];
     let d = unsafe { std::slice::from_raw_parts(d, 13) };
@@ -728,7 +731,7 @@ extern "C" fn hp_volcano_list(k: *const f64, d: *const f64, cont: *const u8, ome
 // ===== 누락됐던 batch 커널 재작성: 지형 세부 노이즈, 화산 고도 =====
 
 // flags: 1 오래된 화산, 2 젊은 화산, 4 칼데라
-extern "C" fn hp_terrain_volcano_batch(pts: *const f64, h: *const f64, n: usize, nv: usize,
+pub(crate) extern "C" fn hp_terrain_volcano_batch(pts: *const f64, h: *const f64, n: usize, nv: usize,
     center: *const f64, b1: *const f64, b2: *const f64, phase: *const f64, cutoff: *const f64, radius: *const f64, height: *const f64,
     flags: *const u32, grid_off: *const u32, grid_ids: *const u32, gi: usize, lo: f64, hi: f64, out_ch: *mut f32, out_vh: *mut f32) {
     use std::slice::from_raw_parts as sl;
@@ -764,7 +767,7 @@ extern "C" fn hp_terrain_volcano_batch(pts: *const f64, h: *const f64, n: usize,
 }
 
 // ===== 지형 field batch. 월드는 hp_fw_set으로 미리 올려 둔다 =====
-extern "C" fn hp_terrain_field_batch(pts: *const f64, n: usize, seed: u32, msf: f64, rd: f64, rw: f64, map: u32,
+pub(crate) extern "C" fn hp_terrain_field_batch(pts: *const f64, n: usize, seed: u32, msf: f64, rd: f64, rw: f64, map: u32,
     faces: *const u32, weights: *const u16, lf: *const u32, low: *const f32, ls: *const f32, lcont: *const f32, ld: *const f32, lshore: *const f32, lcore: *const f32,
     oh: *mut f64, os: *mut f64, oc: *mut u8, ou: *mut f32, ojt: *mut f32, od: *mut f32, oshore: *mut f32, ocore: *mut f32, odet: *mut f64) {
     let w = fw();

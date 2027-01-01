@@ -1,5 +1,10 @@
+use crate::color_maps::{Col, WORLD_STORE, hp_lake_temp};
+use crate::grid::{fbm3, fd_cos, fd_sin, vn};
+use crate::rain_names::{hp_biome};
+use crate::river_graph_finish::{CLIM, RG_OUT, RG_SLOPE};
+use crate::water_flow::{fd_exp};
 // ===== fireSim: 100년 산불 반복. f/max/cov/cnt: n, a = off[n+1] + adj
-extern "C" fn hp_fire_sim(n: usize, f: *const f32, max: *const f32, a: *const i32, m: usize, cov: *mut f32, cnt: *mut f32) {
+pub(crate) extern "C" fn hp_fire_sim(n: usize, f: *const f32, max: *const f32, a: *const i32, m: usize, cov: *mut f32, cnt: *mut f32) {
     unsafe {
         let f = std::slice::from_raw_parts(f, n);
         let max = std::slice::from_raw_parts(max, n);
@@ -130,14 +135,14 @@ extern "C" fn hp_fire_sim(n: usize, f: *const f32, max: *const f32, a: *const i3
 }
 
 // ===== spaceRivers. a = off[n+1]+adj, ok0 = 칸마다 okp && okEdge(c,recv), k = __C[1670..=1673], recv/order/acc는 제자리 수정
-fn child_csr(recv:&[i32])->(Vec<usize>,Vec<usize>){
+pub(crate) fn child_csr(recv:&[i32])->(Vec<usize>,Vec<usize>){
     let n=recv.len();let mut off=vec![0usize;n+1];
     for &r in recv{if r>=0{off[r as usize+1]+=1}}
     for i in 0..n{off[i+1]+=off[i]}
     let mut at=off.clone();let mut list=vec![0usize;off[n]];
     for c in 0..n{let r=recv[c];if r>=0{let r=r as usize;list[at[r]]=c;at[r]+=1}}
     (off,list)}
-extern "C" fn hp_space_rivers(n: usize, a: *const i32, m: usize, old: *const u8, ch: *const f64, ok0: *const u8,
+pub(crate) extern "C" fn hp_space_rivers(n: usize, a: *const i32, m: usize, old: *const u8, ch: *const f64, ok0: *const u8,
     recv: *mut i32, order: *mut u32, ol: usize, acc: *mut f64, k: *const f64, sea: f64, sel: *mut u8) {
     use std::slice::{from_raw_parts as sl, from_raw_parts_mut as slm};
     unsafe {
@@ -260,7 +265,7 @@ extern "C" fn hp_space_rivers(n: usize, a: *const i32, m: usize, old: *const u8,
 }
 
 // biomeOf 분류. v = climate 출력 34개, b = [tundra,alpine,wetFl,wetWl,desert,coldDes,hotT,steppe,rainforest,boreal,forest,rainF], c = __C[141..=150]
-fn biome_of(v: &[f64], b: &[f64], c: &[f64]) -> u32 {
+pub(crate) fn biome_of(v: &[f64], b: &[f64], c: &[f64]) -> u32 {
     let (m, t, p, amp, tw, tc, ai, mi) = (v[0], v[1], v[2], v[3], v[4], v[5], v[7], v[8]);
     let (g10, s, fl, rl, wl, f, run, cst) = (v[10], v[11], v[12], v[13], v[16], v[17], v[27], v[31] != 0.0);
     let k = |i: usize| c[i - 141];
@@ -282,10 +287,10 @@ fn biome_of(v: &[f64], b: &[f64], c: &[f64]) -> u32 {
 }
 
 // ---- 기후 기하 / 에너지 균형 / 범람원 ----
-fn hyp3(a:[f64;3])->f64{let m=a.iter().fold(0.0f64,|m,x|m.max(x.abs()));if m==0.0{return 0.0}
+pub(crate) fn hyp3(a:[f64;3])->f64{let m=a.iter().fold(0.0f64,|m,x|m.max(x.abs()));if m==0.0{return 0.0}
  let(mut s,mut c)=(0.0f64,0.0f64);for x in a{let n=x.abs()/m;let y=n*n-c;let t=s+y;c=(t-s)-y;s=t}s.sqrt()*m}
 // k = __C[1455]; out = east(3n), north(3n), lf(n)
-unsafe extern "C" fn hp_climate_geometry(v:*const f64,n:usize,k:f64,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_climate_geometry(v:*const f64,n:usize,k:f64,out:*mut f64){
  for i in 0..n{let o=i*3;let(px,py,pz)=(*v.add(o),*v.add(o+1),*v.add(o+2));
   let la=py.asin();let(ex,ez)=(pz,-px);let el=hyp3([ex,0.0,ez]);
   let(nx,ny,nz)=(-px*py,1.0-py*py,-pz*py);let nl=hyp3([nx,ny,nz]);
@@ -310,7 +315,7 @@ unsafe extern "C" fn hp_climate_geometry(v:*const f64,n:usize,k:f64,out:*mut f64
   if df<k[9]{break}}
  for i in 0..M{*out.add(i)=xs[i];*out.add(M+i)=t[i];}}
 // k = __C[1417..=1426]; input = [hops, flow, slope, h, riverH] * count
-unsafe extern "C" fn hp_floodplain(input:*const f64,count:usize,k:*const f64,qmin:f64,qmax:f64,level:f64,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_floodplain(input:*const f64,count:usize,k:*const f64,qmin:f64,qmax:f64,level:f64,out:*mut f64){
  let k=std::slice::from_raw_parts(k,10);let lq=(qmax/qmin.max(k[0])).max(2.0).ln();
  let ss=|a:f64,b:f64,x:f64|{let t=((x-a)/(b-a)).min(1.0).max(0.0);t*t*(3.0-2.0*t)};
  for i in 0..count{let r=std::slice::from_raw_parts(input.add(i*5),5);
@@ -335,7 +340,7 @@ unsafe extern "C" fn hp_floodplain(input:*const f64,count:usize,k:*const f64,qmi
 
 
 // 기후 v3 타일 입력 12칸 조립 (해발 m, 좌표, 위도 평균 기온, ca, cd, 비, 습도, 범람, 지하수, 유출)
-unsafe extern "C" fn hp_climate_inputs(v:*const f64,ht:*const f64,ca:*const f64,cd:*const f64,rain:*const f64,hum:*const f64,fp:*const f64,gw:*const f64,rw:*const f64,c:*const f64,sea:f64,tmp:f64,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_climate_inputs(v:*const f64,ht:*const f64,ca:*const f64,cd:*const f64,rain:*const f64,hum:*const f64,fp:*const f64,gw:*const f64,rw:*const f64,c:*const f64,sea:f64,tmp:f64,n:usize,out:*mut f64){
  let zonal=zonal_fn(c,tmp);
  let o=std::slice::from_raw_parts_mut(out,12*n);
  for i in 0..n{let h=*ht.add(i);let m=if h<=sea+*c.add(96){0.0}else{let r=((h-sea-*c.add(97))/(1.0-sea-*c.add(98))).min(1.0);7500.0*r*r};
@@ -352,7 +357,7 @@ unsafe extern "C" fn hp_climate_inputs(v:*const f64,ht:*const f64,ca:*const f64,
 }
 
 // 위도별 평균 기온 (JS zonalT 와 같은 식)
-unsafe fn zonal_fn(c:*const f64,tmp:f64)->impl Fn(f64)->f64{
+pub(crate) unsafe fn zonal_fn(c:*const f64,tmp:f64)->impl Fn(f64)->f64{
  let mut e=[0.0f64;120];hp_ebm_solve(c.add(1437),e.as_mut_ptr());let off=*c.add(1447);
  move|y:f64|{let(xs,t)=e.split_at(60);let x=y.abs().min(1.0);if x<=xs[0]{return t[0]+tmp}if x>=xs[59]{return t[59]+tmp}
   let j=((x*60.0-off).ceil().max(1.0) as usize).min(59);let u=(x-xs[j-1])/(xs[j]-xs[j-1]);t[j-1]+(t[j]-t[j-1])*u+tmp}
@@ -398,7 +403,7 @@ unsafe fn zonal_fn(c:*const f64,tmp:f64)->impl Fn(f64)->f64{
 
 
 // ===== tree(carve): uplift smoothing, channel seeding, stream power, creep, valley dissection. out = ch,recv,acc,pri,order,U[6k], count =====
-unsafe extern "C" fn hp_carve(off:*const f64,adj:*const f64,ch_in:*const f64,ch_0:*const f64,jt:*const f64,rw:*const f64,u_in:*const f64,vh:*const f64,cent:*const f64,p:*const f64,m_adj:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_carve(off:*const f64,adj:*const f64,ch_in:*const f64,ch_0:*const f64,jt:*const f64,rw:*const f64,u_in:*const f64,vh:*const f64,cent:*const f64,p:*const f64,m_adj:usize,k:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(off,adj,ch_0,jt,rw,vh,cent,p)=(sl(off,k+1),sl(adj,m_adj),sl(ch_0,k),sl(jt,k),sl(rw,k),sl(vh,k),sl(cent,3*k),sl(p,23));
  let(sea,eps,iters,isp_k,ero_m,vol_res,isp_u)=(p[0],p[1],p[2] as usize,p[3],p[4],p[5],p[6]);
@@ -450,7 +455,7 @@ unsafe extern "C" fn hp_carve(off:*const f64,adj:*const f64,ch_in:*const f64,ch_
  o[6*k]=order.len() as f64;}
 
 // ===== fuRunoff: runoff per corner. out = rw[k], mean =====
-unsafe extern "C" fn hp_fu_runoff(q:*const f64,h:*const f64,f:*const f64,ch:*const f64,p:*const f64,n:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_fu_runoff(q:*const f64,h:*const f64,f:*const f64,ch:*const f64,p:*const f64,n:usize,k:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(q,h,f,ch,p)=(sl(q,n),sl(h,n),sl(f,3*k),sl(ch,k),sl(p,7));let o=std::slice::from_raw_parts_mut(out,k+1);
  let sea=p[0];let mut ro=vec![0f32;n];let(mut c,mut s)=(0usize,0.0f64);

@@ -1,5 +1,8 @@
+use crate::grid::{cross, fbm3, fd_cos, fd_sin, rnd, vn};
+use crate::terrain_field::{sst, v8_hypot3};
+use crate::water_flow::{fd_exp};
 // ===== calm interiors before erosion: out = ch0[k] =====
-unsafe extern "C" fn hp_calm(off:*const f64,adj:*const f64,f:*const f64,stv:*const f64,ch0:*const f64,sea:f64,n:usize,k:usize,m_adj:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_calm(off:*const f64,adj:*const f64,f:*const f64,stv:*const f64,ch0:*const f64,sea:f64,n:usize,k:usize,m_adj:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;let(off,adj,f,stv)=(sl(off,k+1),sl(adj,m_adj),sl(f,3*k),sl(stv,n));
  let o=std::slice::from_raw_parts_mut(out,k);o.copy_from_slice(sl(ch0,k));
  for _ in 0..4{let snap=o.to_vec();for i in 0..k{if snap[i]<=sea{continue}
@@ -9,7 +12,7 @@ unsafe extern "C" fn hp_calm(off:*const f64,adj:*const f64,f:*const f64,stv:*con
   o[i]=(sea+1e-4).max(snap[i]+0.6*calm*(sum/(s1-s0) as f64-snap[i])) as f32 as f64;}}}
 
 // ===== talus slumping + alluvial deposition (if a tree exists), then plain flattening. out = ch[k] =====
-unsafe extern "C" fn hp_settle(off:*const f64,adj:*const f64,ch:*const f64,recv:*const f64,acc:*const f64,order:*const f64,vh:*const f64,p:*const f64,m_adj:usize,n_order:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_settle(off:*const f64,adj:*const f64,ch:*const f64,recv:*const f64,acc:*const f64,order:*const f64,vh:*const f64,p:*const f64,m_adj:usize,n_order:usize,k:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;let(off,adj,vh,p)=(sl(off,k+1),sl(adj,m_adj),sl(vh,k),sl(p,15));
  let o=std::slice::from_raw_parts_mut(out,k);o.copy_from_slice(sl(ch,k));let sea=p[0];let r32=|x:f64|x as f32 as f64;
  if p[13]!=0.0{let(recv,acc,order)=(sl(recv,k),sl(acc,k),sl(order,n_order));
@@ -28,7 +31,7 @@ unsafe extern "C" fn hp_settle(off:*const f64,adj:*const f64,ch:*const f64,recv:
  for i in 0..k{let t=(o[i]-sea)/(1.0-sea);if t>0.0&&t<pt_max{o[i]=r32(sea+(1.0-sea)*pt_max*(t/pt_max).powf(plain_f));}}}
 
 // ===== pit fill (erosion off). out = new height for filled corners, NaN elsewhere =====
-unsafe extern "C" fn hp_pit_fill(off:*const f64,adj:*const f64,ch:*const f64,sea:f64,min:f64,m_adj:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_pit_fill(off:*const f64,adj:*const f64,ch:*const f64,sea:f64,min:f64,m_adj:usize,k:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;let(off,adj,ch)=(sl(off,k+1),sl(adj,m_adj),sl(ch,k));let o=std::slice::from_raw_parts_mut(out,k);o.fill(f64::NAN);
  fn push(h:&mut Vec<(f64,usize)>,p:f64,id:usize){let mut i=h.len();h.push((p,id));while i>0{let q=(i-1)>>1;if h[q].0<=p{break}h[i]=h[q];i=q}h[i]=(p,id);}
  fn pop(h:&mut Vec<(f64,usize)>)->usize{let top=h[0].1;let last=h.pop().unwrap();let n=h.len();if n>0{let mut i=0;loop{let mut c=2*i+1;if c>=n{break}if c+1<n&&h[c+1].0<h[c].0{c+=1}if last.0<=h[c].0{break}h[i]=h[c];i=c}h[i]=last}top}
@@ -43,7 +46,7 @@ unsafe extern "C" fn hp_pit_fill(off:*const f64,adj:*const f64,ch:*const f64,sea
  for i in 0..k{if pit(i)&&!mark[i]{let s=comp(i,&pit,&mut mark);if (s.len() as f64)<min{for v in s{o[v]=pri[v] as f64;}}}}}
 
 // ===== river chains. out = count, offsets[k+1], points[2k] =====
-unsafe extern "C" fn hp_chains(rv:*const f64,mc:*const f64,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_chains(rv:*const f64,mc:*const f64,k:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;let(rv,mc)=(sl(rv,k),sl(mc,k));let o=std::slice::from_raw_parts_mut(out,3*k+2);
  let mut has=vec![false;k];for i in 0..k{if rv[i]>=0.0{has[rv[i] as usize]=true;}}
  let(mut n,mut at)=(0usize,0usize);let base=k+2;o[1]=0.0;
@@ -52,7 +55,7 @@ unsafe extern "C" fn hp_chains(rv:*const f64,mc:*const f64,k:usize,out:*mut f64)
   n+=1;o[1+n]=at as f64;}
  o[0]=n as f64;}
 // ===== river delta distributaries. out = ch[k] | acc[k] | topo[k] | outs[5k] | delta tiles[n] | ng, groups... =====
-unsafe extern "C" fn hp_delta(off:*const f64,adj:*const f64,f:*const f64,cent:*const f64,ch:*const f64,u:*const f64,rv:*const f64,recv:*const f64,order:*const f64,acc:*const f64,mc:*const f64,rw:*const f64,land:*const f64,lk0:*const f64,p:*const f64,m_adj:usize,n_order:usize,n:usize,k:usize,out:*mut f64,out_len:usize){
+pub(crate) unsafe extern "C" fn hp_delta(off:*const f64,adj:*const f64,f:*const f64,cent:*const f64,ch:*const f64,u:*const f64,rv:*const f64,recv:*const f64,order:*const f64,acc:*const f64,mc:*const f64,rw:*const f64,land:*const f64,lk0:*const f64,p:*const f64,m_adj:usize,n_order:usize,n:usize,k:usize,out:*mut f64,out_len:usize){
  use std::slice::from_raw_parts as sl;
  let(off,adj,f,cent,u,rv,recv,order,acc,mc,rw)=(sl(off,k+1),sl(adj,m_adj),sl(f,3*k),sl(cent,3*k),sl(u,k),sl(rv,k),sl(recv,k),sl(order,n_order),sl(acc,k),sl(mc,k),sl(rw,k));
  let(land,lk0,p)=(sl(land,n),sl(lk0,n),sl(p,10));let o=std::slice::from_raw_parts_mut(out,out_len);
@@ -153,7 +156,7 @@ unsafe extern "C" fn hp_delta(off:*const f64,adj:*const f64,f:*const f64,cent:*c
   for(j,fr,fm,path)in forks{put(*j as f64);put(*fr);put(*fm);put(path.len() as f64);for &c in path{put(c as f64);}}}
 }
 // ===== river anabranches. out = ch[k] | acc[k] | topo[k] | outs[5k] | nloops, (join, share, len, path...) =====
-unsafe extern "C" fn hp_anabranch(off:*const f64,adj:*const f64,f:*const f64,cent:*const f64,ch:*const f64,rv:*const f64,recv:*const f64,acc:*const f64,rw:*const f64,land:*const f64,lk0:*const f64,apex:*const f64,blocked:*const f64,outs_in:*const f64,p:*const f64,m_adj:usize,has_outs:usize,n:usize,k:usize,out:*mut f64,out_len:usize){
+pub(crate) unsafe extern "C" fn hp_anabranch(off:*const f64,adj:*const f64,f:*const f64,cent:*const f64,ch:*const f64,rv:*const f64,recv:*const f64,acc:*const f64,rw:*const f64,land:*const f64,lk0:*const f64,apex:*const f64,blocked:*const f64,outs_in:*const f64,p:*const f64,m_adj:usize,has_outs:usize,n:usize,k:usize,out:*mut f64,out_len:usize){
  use std::slice::from_raw_parts as sl;
  let(off,adj,f,cent,rv,recv,acc,rw)=(sl(off,k+1),sl(adj,m_adj),sl(f,3*k),sl(cent,3*k),sl(rv,k),sl(recv,k),sl(acc,k),sl(rw,k));
  let(land,lk0,apex,p)=(sl(land,n),sl(lk0,n),sl(apex,k),sl(p,14));let o=std::slice::from_raw_parts_mut(out,out_len);
@@ -218,7 +221,7 @@ unsafe extern "C" fn hp_anabranch(off:*const f64,adj:*const f64,f:*const f64,cen
 }
 // ===== river graph -> tiles. ex = (segment id, len, corners...) of extra channels
 // out = qmin, qmax, nids, segStart[n+1] | mainSeg | flow | flowNear | hops | nearest | basin | coastal (n each) | segIds =====
-unsafe extern "C" fn hp_river_tiles(f:*const f64,rv:*const f64,seg:*const f64,acc:*const f64,ex:*const f64,vo:*const f64,vi:*const f64,no:*const f64,ni:*const f64,bsn:*const f64,cst:*const f64,lcnt:f64,qmin0:f64,ex_len:usize,m_v:usize,m_n:usize,n:usize,k:usize,out:*mut f64,out_len:usize){
+pub(crate) unsafe extern "C" fn hp_river_tiles(f:*const f64,rv:*const f64,seg:*const f64,acc:*const f64,ex:*const f64,vo:*const f64,vi:*const f64,no:*const f64,ni:*const f64,bsn:*const f64,cst:*const f64,lcnt:f64,qmin0:f64,ex_len:usize,m_v:usize,m_n:usize,n:usize,k:usize,out:*mut f64,out_len:usize){
  use std::slice::from_raw_parts as sl;
  let(f,rv,seg,acc,ex,bsn,cst)=(sl(f,3*k),sl(rv,k),sl(seg,k),sl(acc,k),sl(ex,ex_len),sl(bsn,k),sl(cst,k));
  let(vo,vi,no,ni)=(sl(vo,n+1),sl(vi,m_v),sl(no,n+1),sl(ni,m_n));let o=std::slice::from_raw_parts_mut(out,out_len);
@@ -243,7 +246,7 @@ unsafe extern "C" fn hp_river_tiles(f:*const f64,rv:*const f64,seg:*const f64,ac
  o[0]=qmin;o[1]=qmax;o[2]=at as f64;o[3+n]=at as f64;
 }
 // ===== river basins. out = faceArea | upstream area | basin | coastal | nIn | streamOrder (k each) | nbas | basinRoot... =====
-unsafe extern "C" fn hp_river_basins(f:*const f64,v:*const f64,off:*const f64,adj:*const f64,ch:*const f64,rv:*const f64,recv:*const f64,order:*const f64,sea:f64,share:f64,m_adj:usize,n_order:usize,n:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_river_basins(f:*const f64,v:*const f64,off:*const f64,adj:*const f64,ch:*const f64,rv:*const f64,recv:*const f64,order:*const f64,sea:f64,share:f64,m_adj:usize,n_order:usize,n:usize,k:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(f,v,off,adj,ch,rv,recv,order)=(sl(f,3*k),sl(v,3*n),sl(off,k+1),sl(adj,m_adj),sl(ch,k),sl(rv,k),sl(recv,k),sl(order,n_order));
  let o=std::slice::from_raw_parts_mut(out,7*k+1);
@@ -276,8 +279,8 @@ unsafe extern "C" fn hp_river_basins(f:*const f64,v:*const f64,off:*const f64,ad
  o[6*k]=root.len() as f64;for(j,&c)in root.iter().enumerate(){o[6*k+1+j]=c as f64;}
 }
 // ===== river ribbon geometry. out = ends[nc+1] | times[q] | tiles[2q] | unit banks[6q] =====
-fn rb_n(p:[f64;3])->[f64;3]{let l=v8_hypot3(p[0],p[1],p[2]);[p[0]/l,p[1]/l,p[2]/l]}
-fn rb_or1(x:f64)->f64{if x==0.0||x.is_nan(){1.0}else{x}}
+pub(crate) fn rb_n(p:[f64;3])->[f64;3]{let l=v8_hypot3(p[0],p[1],p[2]);[p[0]/l,p[1]/l,p[2]/l]}
+pub(crate) fn rb_or1(x:f64)->f64{if x==0.0||x.is_nan(){1.0}else{x}}
 // c = [C1791..C1796, C1833..C1868]
 #[no_mangle] pub unsafe extern "C" fn hp_ribbon_build(cent:*const f64,cnt:*const f64,start:*const f64,ids:*const f64,acc:*const f64,seas:*const f64,c:*const f64,level:f64,total:f64,seed:u32,n:usize,nc:usize,ni:usize,q:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
@@ -354,7 +357,7 @@ fn rb_or1(x:f64)->f64{if x==0.0||x.is_nan(){1.0}else{x}}
 }
 // ===== coastal current influence. wd = [has, x, y, z] per tile. out = coast distance[n] | current warmth[n] =====
 // p = [HM, HA, C90, level, curWind, curAir, windT]
-unsafe extern "C" fn hp_coast_current(off:*const f64,adj:*const f64,v:*const f64,kind:*const f64,lk:*const f64,wd:*const f64,cu:*const f64,p:*const f64,m_adj:usize,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_coast_current(off:*const f64,adj:*const f64,v:*const f64,kind:*const f64,lk:*const f64,wd:*const f64,cu:*const f64,p:*const f64,m_adj:usize,n:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(off,adj,v,kind,lk,wd,cu,p)=(sl(off,n+1),sl(adj,m_adj),sl(v,3*n),sl(kind,n),sl(lk,n),sl(wd,4*n),sl(cu,n),sl(p,7));
  let o=std::slice::from_raw_parts_mut(out,2*n);
@@ -382,14 +385,14 @@ unsafe extern "C" fn hp_coast_current(off:*const f64,adj:*const f64,v:*const f64
  }
 }
 // ===== wind field: rotate and scale by noise, ground conductance. out = wind[3n] | cond[n] =====
-unsafe extern "C" fn hp_wind_rotate(v:*const f64,w:*const f64,cs:*const f64,sn:*const f64,sp:*const f64,h:*const f64,sea:f64,block:f64,e0:f64,e1:f64,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_wind_rotate(v:*const f64,w:*const f64,cs:*const f64,sn:*const f64,sp:*const f64,h:*const f64,sea:f64,block:f64,e0:f64,e1:f64,n:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(v,w,cs,sn,sp,h)=(sl(v,3*n),sl(w,3*n),sl(cs,n),sl(sn,n),sl(sp,n),sl(h,n));let o=std::slice::from_raw_parts_mut(out,4*n);
  for i in 0..n{let a=[v[3*i],v[3*i+1],v[3*i+2]];let b=[w[3*i],w[3*i+1],w[3*i+2]];let c=cross(a,b);
   for d in 0..3{o[3*i+d]=(b[d]*cs[i]+c[d]*sn[i])*sp[i];}
   o[3*n+i]=if h[i]>=sea{let t=(((h[i]-sea)/(1.0-sea)-e0)/(e1-e0)).min(1.0).max(0.0);1.0-block*(t*t*(3.0-2.0*t))}else{1.0};}
 }
-unsafe extern "C" fn hp_wind_smooth(off:*const f64,adj:*const f64,w:*const f64,m_adj:usize,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_wind_smooth(off:*const f64,adj:*const f64,w:*const f64,m_adj:usize,n:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(off,adj,w)=(sl(off,n+1),sl(adj,m_adj),sl(w,3*n));let o=std::slice::from_raw_parts_mut(out,3*n);
  for i in 0..n{let l=&adj[off[i] as usize..off[i+1] as usize];let mut q=[2.0*w[3*i],2.0*w[3*i+1],2.0*w[3*i+2]];
@@ -398,7 +401,7 @@ unsafe extern "C" fn hp_wind_smooth(off:*const f64,adj:*const f64,w:*const f64,m
 // ===== moisture sweep preparation (both climate passes).
 // h = tile height, w = wind[3n], p = [sea, bias, capK, rlK, level, L0, cap, mtCap, latBase, latAmp, subsMode, subsLat, subsW, subs, full, oro, slope, C1618..C1622, recycle]
 // out = tot, nland, off[n+1], swc, capc, k2c, pf1, pf2, sub, tw, rho, lonOrder, latOrder (n each), nbj[m], nba[m]
-unsafe extern "C" fn hp_moist_prep(off:*const f64,adj:*const f64,v:*const f64,h:*const f64,w:*const f64,p:*const f64,seed:u32,m:usize,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_moist_prep(off:*const f64,adj:*const f64,v:*const f64,h:*const f64,w:*const f64,p:*const f64,seed:u32,m:usize,n:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;
  let(off,adj,v,h,w,p)=(sl(off,n+1),sl(adj,m),sl(v,3*n),sl(h,n),sl(w,3*n),sl(p,23));
  let o=std::slice::from_raw_parts_mut(out,3+11*n+2*m);
@@ -433,7 +436,7 @@ unsafe extern "C" fn hp_moist_prep(off:*const f64,adj:*const f64,v:*const f64,h:
 }
 
 // 지형 마무리: 타일 높이, 육지, 해안 거리, 지형 종류
-unsafe extern "C" fn hp_tile_finish(ch:*const f64,cl:*const f64,pri:*const f64,k:usize,vo:*const f64,vf:*const f64,nv:usize,no:*const f64,nb:*const f64,nn:usize,stv:*const f64,p:*const f64,n:usize,o:*mut f64){
+pub(crate) unsafe extern "C" fn hp_tile_finish(ch:*const f64,cl:*const f64,pri:*const f64,k:usize,vo:*const f64,vf:*const f64,nv:usize,no:*const f64,nb:*const f64,nn:usize,stv:*const f64,p:*const f64,n:usize,o:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (ch,cl,pri)=(s(ch,k),s(cl,k),s(pri,k));
     let (vo,vf,no,nb)=(s(vo,n+1),s(vf,nv),s(no,n+1),s(nb,nn));
@@ -465,7 +468,7 @@ unsafe extern "C" fn hp_tile_finish(ch:*const f64,cl:*const f64,pri:*const f64,k
 }
 
 // 수문 호수: 분지를 가장 깊은 곳부터 유입량만큼 채우고, 물 위의 강줄기를 지움
-unsafe extern "C" fn hp_hydro_lakes(ch:*const f64,pri:*const f64,acc:*const f64,prn:*const f64,cno:*const f64,cnv:*const f64,fo:*const f64,fv:*const f64,vo:*const f64,vv:*const f64,no:*const f64,nv:*const f64,y:*const f64,land:*const f64,dl:*const f64,vt:*const f64,lk:*const f64,ht:*const f64,rv:*const f64,p:*const f64,n:usize,k:usize,np:usize,o:*mut f64){
+pub(crate) unsafe extern "C" fn hp_hydro_lakes(ch:*const f64,pri:*const f64,acc:*const f64,prn:*const f64,cno:*const f64,cnv:*const f64,fo:*const f64,fv:*const f64,vo:*const f64,vv:*const f64,no:*const f64,nv:*const f64,y:*const f64,land:*const f64,dl:*const f64,vt:*const f64,lk:*const f64,ht:*const f64,rv:*const f64,p:*const f64,n:usize,k:usize,np:usize,o:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (ch,pri,acc,prn)=(s(ch,k),s(pri,k),s(acc,k),s(prn,np));
     let (cno,fo,vo,no)=(s(cno,k+1),s(fo,k+1),s(vo,n+1),s(no,n+1));
@@ -526,7 +529,7 @@ unsafe extern "C" fn hp_hydro_lakes(ch:*const f64,pri:*const f64,acc:*const f64,
 }
 
 // 강 정리 v22~v26 (JS와 같은 순회 순서)
-unsafe extern "C" fn hp_river_cleanup(rvp:*const f64,cno:*const f64,cnv:*const f64,fo:*const f64,fv:*const f64,land:*const f64,lk:*const f64,ch:*const f64,prn:*const f64,recv:*const f64,cy:*const f64,p:*const f64,n:usize,k:usize,np:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_river_cleanup(rvp:*const f64,cno:*const f64,cnv:*const f64,fo:*const f64,fv:*const f64,land:*const f64,lk:*const f64,ch:*const f64,prn:*const f64,recv:*const f64,cy:*const f64,p:*const f64,n:usize,k:usize,np:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (cno,fo)=(s(cno,k+1),s(fo,k+1));
     let (cnv,fv)=(s(cnv,cno[k] as usize),s(fv,fo[k] as usize));
@@ -633,7 +636,7 @@ unsafe extern "C" fn hp_river_cleanup(rvp:*const f64,cno:*const f64,cnv:*const f
 }
 
 // 지표 습기: 강은 유량에 따라 세기·범위, 겹치면 최댓값
-unsafe extern "C" fn hp_dampness(rf:*const f64,nr:usize,fo:*const f64,k:usize,fv:*const f64,no:*const f64,nv:*const f64,land:*const f64,lk:*const f64,p:*const f64,n:usize,o:*mut f64){
+pub(crate) unsafe extern "C" fn hp_dampness(rf:*const f64,nr:usize,fo:*const f64,k:usize,fv:*const f64,no:*const f64,nv:*const f64,land:*const f64,lk:*const f64,p:*const f64,n:usize,o:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (rf,fo,no,land,lk,p)=(s(rf,3*nr),s(fo,k+1),s(no,n+1),s(land,n),s(lk,n),s(p,7));
     let (fv,nv)=(s(fv,fo[k] as usize),s(nv,no[n] as usize));
@@ -673,7 +676,7 @@ unsafe extern "C" fn hp_dampness(rf:*const f64,nr:usize,fo:*const f64,k:usize,fv
 }
 
 // v23: 육지에서 끊긴 강 잇기
-unsafe extern "C" fn hp_drain_ends(rvp:*const f64,cno:*const f64,cnv:*const f64,fo:*const f64,fv:*const f64,land:*const f64,lk:*const f64,recv:*const f64,n:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_drain_ends(rvp:*const f64,cno:*const f64,cnv:*const f64,fo:*const f64,fv:*const f64,land:*const f64,lk:*const f64,recv:*const f64,n:usize,k:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (cno,fo,land,lk,recv)=(s(cno,k+1),s(fo,k+1),s(land,n),s(lk,n),s(recv,k));
     let (cnv,fv)=(s(cnv,cno[k] as usize),s(fv,fo[k] as usize));
@@ -708,7 +711,7 @@ unsafe extern "C" fn hp_drain_ends(rvp:*const f64,cno:*const f64,cnv:*const f64,
 }
 
 // 얕은 바다 거칠기, 내륙 웅덩이 메우기, 계곡 파기 (ch 는 f32 정밀도 유지)
-unsafe extern "C" fn hp_shape_land(chp:*const f64,vh:*const f64,c:*const f64,cno:*const f64,cnv:*const f64,p:*const f64,k:usize,np:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_shape_land(chp:*const f64,vh:*const f64,c:*const f64,cno:*const f64,cnv:*const f64,p:*const f64,k:usize,np:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (vh,c,cno,p)=(s(vh,k),s(c,3*k),s(cno,k+1),s(p,np));
     let cnv=s(cnv,cno[k] as usize);
@@ -751,7 +754,7 @@ unsafe extern "C" fn hp_shape_land(chp:*const f64,vh:*const f64,c:*const f64,cno
 }
 
 // 열곡과 화산섬
-unsafe extern "C" fn hp_rift_islands(chp:*const f64,vh:*const f64,c:*const f64,t:*const f64,v:*const f64,nv:usize,p:*const f64,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_rift_islands(chp:*const f64,vh:*const f64,c:*const f64,t:*const f64,v:*const f64,nv:usize,p:*const f64,k:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (c,t,v,p)=(s(c,3*k),s(t,4*k),s(v,5*nv),s(p,8));
     let mut ch:Vec<f32>=s(chp,k).iter().map(|&x|x as f32).collect();
@@ -790,7 +793,7 @@ unsafe extern "C" fn hp_rift_islands(chp:*const f64,vh:*const f64,c:*const f64,t
 }
 
 // v29: 응력 없는 대륙 내부의 기복
-unsafe extern "C" fn hp_interior_relief(ch:*const f64,c:*const f64,f:*const f64,st:*const f64,nt:usize,p:*const f64,np:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_interior_relief(ch:*const f64,c:*const f64,f:*const f64,st:*const f64,nt:usize,p:*const f64,np:usize,k:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (ch,c,f,st,p)=(s(ch,k),s(c,3*k),s(f,3*k),s(st,nt),s(p,np));
     let (sea,seed)=(p[0],p[3] as u32);let a=|i:usize|p[4+i-1489];
@@ -812,7 +815,7 @@ unsafe extern "C" fn hp_interior_relief(ch:*const f64,c:*const f64,f:*const f64,
     }
 }
 // 대륙 지각 셀 사이 옛 산맥
-unsafe extern "C" fn hp_old_belts(chp:*const f64,up:*const f64,c:*const f64,cno:*const f64,cnv:*const f64,cell:*const f64,core:*const f64,nc:usize,p:*const f64,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_old_belts(chp:*const f64,up:*const f64,c:*const f64,cno:*const f64,cnv:*const f64,cell:*const f64,core:*const f64,nc:usize,p:*const f64,k:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (c,cno,cell,core,p)=(s(c,3*k),s(cno,k+1),s(cell,k),s(core,nc),s(p,4));
     let cnv=s(cnv,cno[k] as usize);

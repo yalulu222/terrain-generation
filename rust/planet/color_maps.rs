@@ -1,3 +1,12 @@
+use crate::grid::mark;
+use crate::crust_map::{VO_OUT};
+use crate::erosion_rivers::{hp_coast_current, rb_n};
+use crate::fire_biome::{hyp3};
+use crate::grid::{IN, build, cross, fbm3, fd_cos, fd_sin, norm, vn};
+use crate::rain_names::{hp_plates_ptr};
+use crate::river_graph_finish::{CLIM, NB, RS_OUT, Rgb, STORE, STORE_SCRATCH, TILE, TS_OUT, hp_erosion_stage, hp_erosion_stage_ptr, hp_relief_stage, hp_relief_stage_ptr, hp_river_stage, hp_river_stage_ptr, hp_store_set, hp_tile_labels, hp_tile_stage, hp_tile_stage_ptr, hp_vent_marks, mix, nb_f64};
+use crate::terrain_field::{fw};
+use crate::water_flow::{C};
 // ===== 색 눈금 보간 (기온·강수·습도·고도·응력) =====
 #[no_mangle] pub unsafe extern "C" fn hp_ramp(x:*const f64,n:usize,st:*const f64,m:usize,smooth:u32,out:*mut f64){
  let x=std::slice::from_raw_parts(x,n);let s=std::slice::from_raw_parts(st,4*m);let o=std::slice::from_raw_parts_mut(out,3*n);
@@ -6,7 +15,7 @@
   for c in 0..3{let a=s[4*j+1+c];o[3*i+c]=if t==0.0{a}else{a+(s[4*j+5+c]-a)*t};}}}
 
 // ===== 바람·해류 색 =====
-fn rgb(h:u32)->Rgb{[((h>>16)&255) as f64/255.0,((h>>8)&255) as f64/255.0,(h&255) as f64/255.0]}
+pub(crate) fn rgb(h:u32)->Rgb{[((h>>16)&255) as f64/255.0,((h>>8)&255) as f64/255.0,(h&255) as f64/255.0]}
 // inp: 타일당 [kind,lk,cu,wx,wy,wz,px,py,pz,m,tex]
 #[no_mangle] pub unsafe extern "C" fn hp_flow_color(inp:*const f64,n:usize,top:f64,wind:u32,out:*mut f64){
  let a=std::slice::from_raw_parts(inp,11*n);let o=std::slice::from_raw_parts_mut(out,3*n);
@@ -139,7 +148,7 @@ fn rgb(h:u32)->Rgb{[((h>>16)&255) as f64/255.0,((h>>8)&255) as f64/255.0,(h&255)
  build(n);}
 
 // ===== lake surface temperature from the nearest land with climate data (NaN if none within 5 rings) =====
-unsafe extern "C" fn hp_lake_temp(off:*const f64,adj:*const f64,ht:*const f64,ct:*const f64,cm:*const f64,lk:*const f64,want:*const f64,p:*const f64,m:usize,n:usize,w:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_lake_temp(off:*const f64,adj:*const f64,ht:*const f64,ct:*const f64,cm:*const f64,lk:*const f64,want:*const f64,p:*const f64,m:usize,n:usize,w:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;let(off,adj,ht,ct,cm,lk,want,p)=(sl(off,n+1),sl(adj,m),sl(ht,n),sl(ct,n),sl(cm,n),sl(lk,n),sl(want,w),sl(p,5));
  let o=std::slice::from_raw_parts_mut(out,w);let(sea,lapse)=(p[0],p[1]);let mut seen=vec![usize::MAX;n];
  for(q,&start) in want.iter().enumerate(){let i=start as usize;
@@ -152,7 +161,7 @@ unsafe extern "C" fn hp_lake_temp(off:*const f64,adj:*const f64,ht:*const f64,ct
   o[q]=if cnt>0{sum/cnt as f64}else{f64::NAN};}}
 
 // ===== tile jitter (tangential noise displacement), in place =====
-static mut JIT: Vec<f64> = Vec::new();
+pub(crate) static mut JIT: Vec<f64> = Vec::new();
 #[no_mangle] pub extern "C" fn hp_jitter_buf(n:usize)->*mut f64{unsafe{let b=&mut *std::ptr::addr_of_mut!(JIT);b.clear();b.resize(3*n,0.0);b.as_mut_ptr()}}
 #[no_mangle] pub extern "C" fn hp_jitter(level:f64,seed:f64){let s=seed as i64 as u32;let b=unsafe{&mut *std::ptr::addr_of_mut!(JIT)};
  let k=level*C[3];let a=C[7]/level;
@@ -162,7 +171,7 @@ static mut JIT: Vec<f64> = Vec::new();
   p[0]=q[0]/l;p[1]=q[1]/l;p[2]=q[2]/l;}}
 
 // ===== glacier colour and sea-ice latitude threshold =====
-static mut GLAC: [f64;3] = [0.0;3];
+pub(crate) static mut GLAC: [f64;3] = [0.0;3];
 #[no_mangle] pub extern "C" fn hp_glac_col(x:f64,y:f64,z:f64,seed:f64)->*const f64{
  let f=fbm3(x*9.0+2.0,y*9.0,z*9.0+5.0,seed as i64 as u32);let t=((f-0.45)/(0.7-0.45)).min(1.0).max(0.0);let t=t*t*(3.0-2.0*t);
  let a=[234.0/255.0,244.0/255.0,250.0/255.0];let b=[201.0/255.0,224.0/255.0,238.0/255.0];
@@ -241,10 +250,10 @@ static mut GLAC: [f64;3] = [0.0;3];
 }
 // ===== world generation director: relief -> erosion -> climate/tiles -> rivers. Arrays between stages stay in Rust (store slots 10..).
 // Packed blocks refer to those slots; the values below mark scalars that are only known after an earlier stage.
-static mut WR_PRE:Vec<f64>=Vec::new();
+pub(crate) static mut WR_PRE:Vec<f64>=Vec::new();
 
 // plate / crust labels and volcano marks. WR_PRE = pl stv gtv crust crustCell crustCore VT VS CK CR AC belt (n each)
-unsafe fn w_pre(wpl:*const f64,wst:*const f64,wgt:*const f64,nw:usize,vl:*const f64,nvl:usize,c:*const f64,nc:usize,seed:u32,n:usize){
+pub(crate) unsafe fn w_pre(wpl:*const f64,wst:*const f64,wgt:*const f64,nw:usize,vl:*const f64,nvl:usize,c:*const f64,nc:usize,seed:u32,n:usize){
  let v=(&(*std::ptr::addr_of!(STORE)))[0].wide();
  let pre=&mut *std::ptr::addr_of_mut!(WR_PRE);pre.clear();pre.resize(12*n,0.0);
  hp_tile_labels(v.as_ptr(),wpl,wst,wgt,nw,seed,n,pre.as_mut_ptr());
@@ -256,10 +265,10 @@ unsafe fn w_pre(wpl:*const f64,wst:*const f64,wgt:*const f64,nw:usize,vl:*const 
  let vt:Vec<f64>=pre[6*n..7*n].iter().map(|&x|if x!=0.0{1.0}else{0.0}).collect();
  w_put(25,&pre[n..2*n]);w_put(26,&vt);w_put(27,&pre[8*n..9*n]);
 }
-const W_SEA:f64=1.5e300;const W_CUT:f64=2.5e300;const W_RUNMM:f64=3.5e300;const W_LCNT:f64=4.5e300;
-unsafe fn w_put(slot:usize,a:&[f64]){hp_store_set(slot,a.as_ptr(),a.len());}
-fn w_fill(b:&[f64],key:f64,val:f64)->Vec<f64>{b.iter().map(|&x|if x==key{val}else{x}).collect()}
-fn w_f32(a:&[f64])->Vec<f64>{a.iter().map(|&x|x as f32 as f64).collect()}
+pub(crate) const W_SEA:f64=1.5e300;pub(crate) const W_CUT:f64=2.5e300;pub(crate) const W_RUNMM:f64=3.5e300;pub(crate) const W_LCNT:f64=4.5e300;
+pub(crate) unsafe fn w_put(slot:usize,a:&[f64]){hp_store_set(slot,a.as_ptr(),a.len());}
+pub(crate) fn w_fill(b:&[f64],key:f64,val:f64)->Vec<f64>{b.iter().map(|&x|if x==key{val}else{x}).collect()}
+pub(crate) fn w_f32(a:&[f64])->Vec<f64>{a.iter().map(|&x|x as f32 as f64).collect()}
 // out = tile output length, river output length, sea level, land corner count
 #[no_mangle] pub unsafe extern "C" fn hp_world_run(rel:*const f64,nrel:usize,ero:*const f64,nero:usize,til:*const f64,ntil:usize,riv:*const f64,nriv:usize,n:usize,k:usize,c1643:f64,nw:usize,nvl:usize,c:*const f64,nc:usize,seed:u32,out:*mut f64){
  use std::slice::from_raw_parts as sl;
@@ -347,7 +356,7 @@ fn w_f32(a:&[f64])->Vec<f64>{a.iter().map(|&x|x as f32 as f64).collect()}
  w.crust_cell=at(20).iter().map(|&x|x as i16).collect();w.crust_core=at(21).iter().map(|&x|x as u8).collect();}
 
 // 3단계: 지형 기복 입력(화산 봉우리 45, 화산체 46, 충돌대 핵 47)을 Rust 가 저장소에 만듦
-unsafe extern "C" fn hp_gen_relief_inputs(nvl:usize,m:usize,sut:u32){
+pub(crate) unsafe extern "C" fn hp_gen_relief_inputs(nvl:usize,m:usize,sut:u32){
  let st=&mut *std::ptr::addr_of_mut!(STORE);if st.len()<48{st.resize_with(48,Col::empty)}
  let vo=&*std::ptr::addr_of!(VO_OUT);let on=|x:f64|x==x&&x!=0.0;let(mut pk,mut vol)=(Vec::new(),Vec::with_capacity(16*nvl));
  for q in 0..nvl{let v=&vo[19*q..19*q+19];if on(v[18]){pk.extend_from_slice(&[v[0],v[1],v[2],v[10],v[18]]);}
@@ -368,22 +377,22 @@ unsafe extern "C" fn hp_gen_relief_inputs(nvl:usize,m:usize,sut:u32){
 // 순서: pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order
 // 정수 열은 그대로, 실수 열은 f32(f32 범위를 넘는 특수값이 있는 열만 f64)로 보관하고, 읽을 때만 f64 로 펼친다
 #[derive(Clone)]
-enum Col{U8(Vec<u8>),I32(Vec<i32>),F32(Vec<f32>),F64(Vec<f64>)}
+pub(crate) enum Col{U8(Vec<u8>),I32(Vec<i32>),F32(Vec<f32>),F64(Vec<f64>)}
 impl Col{
-    fn pack<V:AsRef<[f64]>+Into<Vec<f64>>>(src:V)->Col{let v:&[f64]=src.as_ref();
+    pub(crate) fn pack<V:AsRef<[f64]>+Into<Vec<f64>>>(src:V)->Col{let v:&[f64]=src.as_ref();
         let(mut u,mut i,mut f)=(true,true,true);
         for &x in v{u&=(x as u8 as f64).to_bits()==x.to_bits();i&=(x as i32 as f64).to_bits()==x.to_bits();f&=!x.is_finite()||x.abs()<=f32::MAX as f64;if !(u||i||f){break}}
         if u{Col::U8(v.iter().map(|&x|x as u8).collect())}
         else if i{Col::I32(v.iter().map(|&x|x as i32).collect())}
         else if f{Col::F32(v.iter().map(|&x|x as f32).collect())}
         else{Col::F64(src.into())}}
-    fn at(&self,i:usize)->f64{match self{Col::U8(v)=>v[i] as f64,Col::I32(v)=>v[i] as f64,Col::F32(v)=>v[i] as f64,Col::F64(v)=>v[i]}}
-    fn len(&self)->usize{match self{Col::U8(v)=>v.len(),Col::I32(v)=>v.len(),Col::F32(v)=>v.len(),Col::F64(v)=>v.len()}}
-    fn empty()->Col{Col::U8(Vec::new())}
-    fn wide(&self)->Vec<f64>{(0..self.len()).map(|i|self.at(i)).collect()}
+    pub(crate) fn at(&self,i:usize)->f64{match self{Col::U8(v)=>v[i] as f64,Col::I32(v)=>v[i] as f64,Col::F32(v)=>v[i] as f64,Col::F64(v)=>v[i]}}
+    pub(crate) fn len(&self)->usize{match self{Col::U8(v)=>v.len(),Col::I32(v)=>v.len(),Col::F32(v)=>v.len(),Col::F64(v)=>v.len()}}
+    pub(crate) fn empty()->Col{Col::U8(Vec::new())}
+    pub(crate) fn wide(&self)->Vec<f64>{(0..self.len()).map(|i|self.at(i)).collect()}
 }
-static mut WORLD_STORE:Vec<Col>=Vec::new();
-fn world_split<'a>(pre:&'a [f64],t:&'a [f64],r:&'a [f64],n:usize,k:usize)->Vec<&'a [f64]>{
+pub(crate) static mut WORLD_STORE:Vec<Col>=Vec::new();
+pub(crate) fn world_split<'a>(pre:&'a [f64],t:&'a [f64],r:&'a [f64],n:usize,k:usize)->Vec<&'a [f64]>{
  struct C<'a>(&'a [f64],usize);
  impl<'a> C<'a>{fn t(&mut self,m:usize)->&'a [f64]{let d:&'a [f64]=self.0;let v=&d[self.1..self.1+m];self.1+=m;v}}
  let mut w:Vec<&'a [f64]>=(0..12).map(|j|&pre[j*n..(j+1)*n]).collect();
@@ -400,7 +409,7 @@ fn world_split<'a>(pre:&'a [f64],t:&'a [f64],r:&'a [f64],n:usize,k:usize)->Vec<&
  w.push(c.t(3*nr));w.push(c.t(1));w.push(c.t(k));w.push(c.t(on));
  w
 }
-unsafe fn world_keep(pre:&[f64],t:&[f64],r:&[f64],n:usize,k:usize){*std::ptr::addr_of_mut!(WORLD_STORE)=world_split(pre,t,r,n,k).into_iter().enumerate()
+pub(crate) unsafe fn world_keep(pre:&[f64],t:&[f64],r:&[f64],n:usize,k:usize){*std::ptr::addr_of_mut!(WORLD_STORE)=world_split(pre,t,r,n,k).into_iter().enumerate()
         // 29 ch, 36 prA, 42 riv 는 생성 뒤 아무도 읽지 않으므로 버린다(순번은 유지)
         .map(|(i,c)|Col::pack(if matches!(i,29|36|42){&c[..0]}else{c})).collect();
     // 타일 필드(kind lk ht dl pl cc)는 JS를 거치지 않고 f32 한 벌로 둔다
@@ -417,8 +426,8 @@ unsafe fn world_keep(pre:&[f64],t:&[f64],r:&[f64],n:usize,k:usize){*std::ptr::ad
 
 
 // ===== 판 격자(rp, 공간 해시)는 Rust 가 만들고 보관. JS 왕복 없음 =====
-static mut PLATE_GRID:(Vec<u32>,Vec<u32>,Vec<f64>)=(Vec::new(),Vec::new(),Vec::new());
-unsafe extern "C" fn hp_plate_grid(rp:*const f64,len:usize,c:*const f64,out:*mut f64){
+pub(crate) static mut PLATE_GRID:(Vec<u32>,Vec<u32>,Vec<f64>)=(Vec::new(),Vec::new(),Vec::new());
+pub(crate) unsafe extern "C" fn hp_plate_grid(rp:*const f64,len:usize,c:*const f64,out:*mut f64){
  let rp=std::slice::from_raw_parts(rp,len);let c=std::slice::from_raw_parts(c,3);let n=len/3;const CELLS:usize=262144;
  let key:Vec<i64>=(0..n).map(|i|((rp[3*i]+1.0)/c[0]).floor() as i64*4096+((rp[3*i+1]+1.0)/c[1]).floor() as i64*64+((rp[3*i+2]+1.0)/c[2]).floor() as i64).collect();
  let ok=|k:i64|k>=0&&(k as usize)<CELLS;

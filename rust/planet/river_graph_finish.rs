@@ -1,15 +1,24 @@
+use crate::water_flow::hp_c_ptr;
+use crate::color_maps::{Col};
+use crate::crust_map::{hp_terrain_field_batch, hp_terrain_volcano_batch};
+use crate::erosion_rivers::{hp_anabranch, hp_calm, hp_chains, hp_coast_current, hp_dampness, hp_delta, hp_drain_ends, hp_hydro_lakes, hp_interior_relief, hp_moist_prep, hp_old_belts, hp_pit_fill, hp_rift_islands, hp_river_basins, hp_river_cleanup, hp_river_tiles, hp_settle, hp_shape_land, hp_tile_finish, hp_wind_rotate};
+use crate::fire_biome::{hp_carve, hp_climate_cells, hp_climate_geometry, hp_ebm_solve, hp_fu_runoff, hp_space_rivers, hyp3};
+use crate::grid::{RNG, fbm3, hp_climate_firstpass, hp_wind_static_batch, vn};
+use crate::rain_names::{grid, hp_climate_final, hp_climate_init, hp_land_rank, hp_rain_field, hp_sample_map, hp_uplift, hp_vol_grid, hp_vol_grid_ptr, ocean_solve, wind_apply};
+use crate::terrain_field::{fw, hp_tec_many};
+use crate::water_flow::{hp_river_channel_select, hp_tree_kernel};
 // ===== 강 그래프 (JS RG): 마디·구간·줄기·수계 =====
-static mut RG_JSON:String=String::new();
-static mut RG_OUT:Vec<f64>=Vec::new();
-static mut RG_SLOPE:Vec<f64>=Vec::new();
-fn jn(x:f64)->String{if x.is_finite(){format!("{x}")}else{"null".into()}}
-fn jl<T:std::fmt::Display>(v:&[T])->String{let mut s=String::from("[");for(i,x) in v.iter().enumerate(){if i>0{s.push(',')}s.push_str(&x.to_string())}s.push(']');s}
-struct Node{corner:usize,kind:&'static str,ins:Vec<usize>,outs:Vec<usize>,order:u8}
-struct Seg{from:usize,to:usize,corners:Vec<usize>,river:usize,len:f64,d:f64,din:f64,width:f64,order:u8,basin:f64,drop:f64,slope:f64,system:i64,dist:bool,share:f64,rejoin:bool}
-struct Stem{p:Vec<usize>,a:Vec<f64>,s:Vec<f64>,sea:bool,segs:Vec<usize>,dist:bool}
+pub(crate) static mut RG_JSON:String=String::new();
+pub(crate) static mut RG_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut RG_SLOPE:Vec<f64>=Vec::new();
+pub(crate) fn jn(x:f64)->String{if x.is_finite(){format!("{x}")}else{"null".into()}}
+pub(crate) fn jl<T:std::fmt::Display>(v:&[T])->String{let mut s=String::from("[");for(i,x) in v.iter().enumerate(){if i>0{s.push(',')}s.push_str(&x.to_string())}s.push(']');s}
+pub(crate) struct Node{pub(crate) corner:usize,pub(crate) kind:&'static str,pub(crate) ins:Vec<usize>,pub(crate) outs:Vec<usize>,pub(crate) order:u8}
+pub(crate) struct Seg{pub(crate) from:usize,pub(crate) to:usize,pub(crate) corners:Vec<usize>,pub(crate) river:usize,pub(crate) len:f64,pub(crate) d:f64,pub(crate) din:f64,pub(crate) width:f64,pub(crate) order:u8,pub(crate) basin:f64,pub(crate) drop:f64,pub(crate) slope:f64,pub(crate) system:i64,pub(crate) dist:bool,pub(crate) share:f64,pub(crate) rejoin:bool}
+pub(crate) struct Stem{pub(crate) p:Vec<usize>,pub(crate) a:Vec<f64>,pub(crate) s:Vec<f64>,pub(crate) sea:bool,pub(crate) segs:Vec<usize>,pub(crate) dist:bool}
 // p = [sea, lcnt, C1713, C1714, C1715, C1706], ex = 분류수로마다 [길이, share, 합류여부, 꼭짓점...]
 // hp_rg_ptr: cornerSeg k | basin k | order k | catchment k | faceArea k | tiles(8n+4+6k+2*ex) | hopRad
-unsafe extern "C" fn hp_river_graph(f:*const f64,v:*const f64,off:*const f64,adj:*const f64,ch:*const f64,rv:*const f64,recv:*const f64,order:*const f64,acc:*const f64,cent:*const f64,apex:*const f64,join:*const f64,ex:*const f64,vo:*const f64,vi:*const f64,no:*const f64,ni:*const f64,p:*const f64,m_adj:usize,n_order:usize,ex_len:usize,m_v:usize,m_n:usize,n:usize,k:usize)->usize{
+pub(crate) unsafe extern "C" fn hp_river_graph(f:*const f64,v:*const f64,off:*const f64,adj:*const f64,ch:*const f64,rv:*const f64,recv:*const f64,order:*const f64,acc:*const f64,cent:*const f64,apex:*const f64,join:*const f64,ex:*const f64,vo:*const f64,vi:*const f64,no:*const f64,ni:*const f64,p:*const f64,m_adj:usize,n_order:usize,ex_len:usize,m_v:usize,m_n:usize,n:usize,k:usize)->usize{
     use std::slice::from_raw_parts as sl;
     let(vv,chs,rvs,accs,cen,apx,jo,exs,p)=(sl(v,3*n),sl(ch,k),sl(rv,k),sl(acc,k),sl(cent,3*k),sl(apex,k),sl(join,k),sl(ex,ex_len),sl(p,6));
     let(nos,nis)=(sl(no,n+1),sl(ni,m_n));
@@ -109,9 +118,9 @@ unsafe extern "C" fn hp_river_graph(f:*const f64,v:*const f64,off:*const f64,adj
 #[no_mangle] pub unsafe extern "C" fn hp_rg_json()->*const u8{(*std::ptr::addr_of!(RG_JSON)).as_ptr()}
 
 // ===== 강 단계 지휘부: 삼각주 → 분류 → 호수 → 끊긴 강 → 정리 → 습기 → 강 그래프. 데이터는 Rust 안에서만 오간다 =====
-static mut RS_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut RS_OUT:Vec<f64>=Vec::new();
 // 입력 = [길이, 값...] 블록이 순서대로: cnOff cnAdj f cent v vfOff vfAdj nbOff nbAdj ch ch0 pri U rv recv order acc mc rw land lk0 cl CK VT dl ht kind prn pDelta pAna pLake pClean pDamp pGraph
-unsafe extern "C" fn hp_river_stage(input:*const f64,total:usize)->usize{
+pub(crate) unsafe extern "C" fn hp_river_stage(input:*const f64,total:usize)->usize{
     let all=std::slice::from_raw_parts(input,total);let mut at=0;
     let mut next=||take_block(all,&mut at);
     let(cno,cnv,f,cent,v,vfo,vfv,nbo,nbv)=(next(),next(),next(),next(),next(),next(),next(),next(),next());
@@ -216,10 +225,10 @@ unsafe extern "C" fn hp_river_stage(input:*const f64,total:usize)->usize{
 #[no_mangle] pub unsafe extern "C" fn hp_river_stage_ptr()->*const f64{(*std::ptr::addr_of!(RS_OUT)).as_ptr()}
 
 // ===== 지형 마무리 지휘부: 최종 기후 → 강수량 → 유출 → 수계 → 타일 마무리 =====
-static mut TS_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut TS_OUT:Vec<f64>=Vec::new();
 // 입력 = [길이, 값...] 블록: v nbOff nbAdj vfOff vfAdj f cnOff cnAdj ch ch0 rw stv c pClim pMisc pCoast pRain pCell pFu pTile
 // pMisc = [sea, humRain, gTmp, hasEbm용 0]  출력 = h0 wd cur cuv so sst pr hu rcy prn rr rm huS q0 (타일) | rw runMM | recv acc order(k) orderN pri0 | ht land dist kind
-unsafe extern "C" fn hp_tile_stage(input:*const f64,total:usize)->usize{
+pub(crate) unsafe extern "C" fn hp_tile_stage(input:*const f64,total:usize)->usize{
     let all=std::slice::from_raw_parts(input,total);let mut at=0;
     let mut next=||take_block(all,&mut at);
     let(v,nbo,nbv,vfo,vfv,f,cno,cnv)=(next(),next(),next(),next(),next(),next(),next(),next());
@@ -285,11 +294,11 @@ unsafe extern "C" fn hp_tile_stage(input:*const f64,total:usize)->usize{
     out.extend(pri0.iter().map(|&x|x as f64));out.extend_from_slice(&tf);
     out.len()
 }
-unsafe extern "C" fn hp_tile_stage_ptr()->*const f64{(*std::ptr::addr_of!(TS_OUT)).as_ptr()}
+pub(crate) unsafe extern "C" fn hp_tile_stage_ptr()->*const f64{(*std::ptr::addr_of!(TS_OUT)).as_ptr()}
 
 // ===== 화산 표시 (화구·해양 지각·호상열도 묶음·칼데라호) =====
 // vl = 화산마다 [x,y,z,R,t,o], out = VT VS CK CR AC (각 n)
-unsafe extern "C" fn hp_vent_marks(v:*const f64,cr0:*const f64,vl:*const f64,c:*const f64,nv:usize,nc:usize,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_vent_marks(v:*const f64,cr0:*const f64,vl:*const f64,c:*const f64,nv:usize,nc:usize,n:usize,out:*mut f64){
     use std::slice::from_raw_parts as sl;
     let(v,cr0,vl,c)=(sl(v,3*n),sl(cr0,n),sl(vl,6*nv),sl(c,nc));let o=std::slice::from_raw_parts_mut(out,5*n);
     o.fill(0.0);o[3*n..4*n].copy_from_slice(cr0);o[4*n..].fill(-1.0);
@@ -319,16 +328,16 @@ unsafe extern "C" fn hp_vent_marks(v:*const f64,cr0:*const f64,vl:*const f64,c:*
     }
 }
 // ===== 침식 지휘부: 1차 기후 → 유출 → 구덩이 메움 → 평탄 정리 → 침식 → 퇴적 =====
-static mut ES_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut ES_OUT:Vec<f64>=Vec::new();
 // 블록: v nbOff nbAdj vfOff vfAdj f cnOff cnAdj cent ch ch0 stv jt U VH c pm pMoist pFu pCarve pSettle
 // pm = [sea,level,seed>>>0,hadley,mtBlock,curHeat,humLat,curRain,gTmp,landMM,gWet,erode,pitFill]
 // 출력 = h0 wd cur cuv mo (타일) it | ch ch0 rw U | orderN order
 // 1차 기후(침식용) 간이 방식: 해류·바람장 보정 생략, 수증기 계산 1회. 1 이면 기존 방식
-static mut OLD_CLIMATE:bool=false;
+pub(crate) static mut OLD_CLIMATE:bool=false;
 #[no_mangle] pub unsafe extern "C" fn hp_set_old_climate(on:u32){OLD_CLIMATE=on!=0;}
 // 침식 입력(블록, 상수표, 1차 기후 방식)이 지난번과 같으면 ES_OUT 을 그대로 쓴다. 이 단계는 난수를 쓰지 않음
-static mut ES_KEY:Option<[u64;2]>=None;
-unsafe extern "C" fn hp_erosion_stage(input:*const f64,total:usize)->usize{
+pub(crate) static mut ES_KEY:Option<[u64;2]>=None;
+pub(crate) unsafe extern "C" fn hp_erosion_stage(input:*const f64,total:usize)->usize{
     let all=std::slice::from_raw_parts(input,total);let mut at=0;let mut h=[0xcbf29ce484222325u64,0];
     while at<all.len(){let block=take_block(all,&mut at);mix_in(&mut h,&block);}
     mix_in(&mut h,std::slice::from_raw_parts(hp_c_ptr() as *const f64,2030));
@@ -336,7 +345,7 @@ unsafe extern "C" fn hp_erosion_stage(input:*const f64,total:usize)->usize{
     let len=(&*std::ptr::addr_of!(ES_OUT)).len();
     if ES_KEY==Some(h)&&len>0{return len}
     let len=erosion_compute(input,total);ES_KEY=Some(h);len}
-unsafe fn erosion_compute(input:*const f64,total:usize)->usize{
+pub(crate) unsafe fn erosion_compute(input:*const f64,total:usize)->usize{
     let all=std::slice::from_raw_parts(input,total);let mut at=0;
     let mut next=||take_block(all,&mut at);
     let(v,nbo,nbv,vfo,vfv,f,cno,cnv,cent)=(next(),next(),next(),next(),next(),next(),next(),next(),next());
@@ -411,19 +420,19 @@ unsafe fn erosion_compute(input:*const f64,total:usize)->usize{
     out.push(ord.len() as f64);out.extend_from_slice(&ord);
     out.len()
 }
-unsafe extern "C" fn hp_erosion_stage_ptr()->*const f64{(*std::ptr::addr_of!(ES_OUT)).as_ptr()}
+pub(crate) unsafe extern "C" fn hp_erosion_stage_ptr()->*const f64{(*std::ptr::addr_of!(ES_OUT)).as_ptr()}
 
 // ===== 지형 다듬기 지휘부: 융기 → 내륙 기복 → 옛 산맥 → 열곡·섬 → 해안선 → 해수면 =====
-static mut RL_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut RL_OUT:Vec<f64>=Vec::new();
 // 블록: cent f cnOff cnAdj vfOff vfAdj ch stv VH c pUp pInt coreIds pSut volc pRift pShape pm
 // pm = [seed>>>0, 옛 산맥 사용, 요청 물 비율]  출력 = ch U VH OB (k) sea. 옛 산맥의 난수는 env.rnd
 // Dirty field: 지형 기복 단계의 입력(블록, 판 데이터, 난수 상태)이 지난번과 같으면 RL_OUT 을 그대로 쓴다
-static mut RL_KEY:Option<([u64;2],u32)>=None; // (입력 해시, 계산 뒤 난수 상태)
-unsafe fn mix_in<T:Copy>(h:&mut [u64;2],v:&[T]){
+pub(crate) static mut RL_KEY:Option<([u64;2],u32)>=None; // (입력 해시, 계산 뒤 난수 상태)
+pub(crate) unsafe fn mix_in<T:Copy>(h:&mut [u64;2],v:&[T]){
     let b=std::slice::from_raw_parts(v.as_ptr() as *const u8,std::mem::size_of_val(v));
     for x in (v.len() as u64).to_le_bytes().iter().chain(b){
         h[0]=(h[0]^*x as u64).wrapping_mul(0x100000001b3);h[1]=(h[1].rotate_left(5)^*x as u64).wrapping_mul(0x9E3779B97F4A7C15);}}
-unsafe fn relief_key(input:*const f64,total:usize)->[u64;2]{
+pub(crate) unsafe fn relief_key(input:*const f64,total:usize)->[u64;2]{
     let all=std::slice::from_raw_parts(input,total);let mut at=0;let mut h=[0xcbf29ce484222325u64,0];
     while at<all.len(){let block=take_block(all,&mut at);mix_in(&mut h,&block);}
     let w=fw();
@@ -431,11 +440,11 @@ unsafe fn relief_key(input:*const f64,total:usize)->[u64;2]{
     mix_in(&mut h,&w.crust);mix_in(&mut h,&w.crust_margin);mix_in(&mut h,&w.other);mix_in(&mut h,&w.stress);mix_in(&mut h,&w.crust_cell);mix_in(&mut h,&w.crust_core);
     mix_in(&mut h,&[w.np]);mix_in(&mut h,&w.grid_off);mix_in(&mut h,&w.grid_idx);mix_in(&mut h,&w.rp);
     mix_in(&mut h,&[RNG]);h}
-unsafe extern "C" fn hp_relief_stage(input:*const f64,total:usize)->usize{
+pub(crate) unsafe extern "C" fn hp_relief_stage(input:*const f64,total:usize)->usize{
     let key=relief_key(input,total);let len=(&*std::ptr::addr_of!(RL_OUT)).len();
     if let Some((k,after))=RL_KEY{if k==key&&len>0{RNG=after;return len}}
     let len=relief_compute(input,total);RL_KEY=Some((key,RNG));len}
-unsafe fn relief_compute(input:*const f64,total:usize)->usize{
+pub(crate) unsafe fn relief_compute(input:*const f64,total:usize)->usize{
     let all=std::slice::from_raw_parts(input,total);let mut at=0;
     let mut next=||take_block(all,&mut at);
     let(cent,f,cno,cnv,vfo,vfv,_,stv,_,c)=(next(),next(),next(),next(),next(),next(),next(),next(),next(),next());
@@ -472,14 +481,14 @@ unsafe fn relief_compute(input:*const f64,total:usize)->usize{
     let out=&mut *std::ptr::addr_of_mut!(RL_OUT);out.clear();
     for a in [&ch,&u,&vh,&ob,&jt]{out.extend_from_slice(a)}out.push(sea);out.len()
 }
-unsafe extern "C" fn hp_relief_stage_ptr()->*const f64{(*std::ptr::addr_of!(RL_OUT)).as_ptr()}
+pub(crate) unsafe extern "C" fn hp_relief_stage_ptr()->*const f64{(*std::ptr::addr_of!(RL_OUT)).as_ptr()}
 
 // ===== 격자 저장소: 한 번 올린 메시는 Rust에 두고 각 단계가 가져다 쓴다 =====
-static mut STORE:Vec<Col>=Vec::new();
-static mut STORE_SCRATCH:Vec<f64>=Vec::new();
-static mut NB:[Vec<u32>;6]=[Vec::new(),Vec::new(),Vec::new(),Vec::new(),Vec::new(),Vec::new()]; // 슬롯 3~8: cnOff cnAdj vfOff vfAdj nbOff nbAdj
-unsafe fn nb_f64(i:usize)->Vec<f64>{(&*std::ptr::addr_of!(NB))[i].iter().map(|&x|x as f64).collect()}
-static mut TILE:Vec<Col>=Vec::new(); // kind lk ht dl pl cc
+pub(crate) static mut STORE:Vec<Col>=Vec::new();
+pub(crate) static mut STORE_SCRATCH:Vec<f64>=Vec::new();
+pub(crate) static mut NB:[Vec<u32>;6]=[Vec::new(),Vec::new(),Vec::new(),Vec::new(),Vec::new(),Vec::new()]; // 슬롯 3~8: cnOff cnAdj vfOff vfAdj nbOff nbAdj
+pub(crate) unsafe fn nb_f64(i:usize)->Vec<f64>{(&*std::ptr::addr_of!(NB))[i].iter().map(|&x|x as f64).collect()}
+pub(crate) static mut TILE:Vec<Col>=Vec::new(); // kind lk ht dl pl cc
 // 저장된 V(0)·F(1)에서 면 중심(2)과 꼭짓점→면 목록(5,6)을 Rust가 만든다
 #[no_mangle] pub unsafe extern "C" fn hp_mesh_derive(n:usize,k:usize){
  let s=&mut *std::ptr::addr_of_mut!(STORE);if s.len()<7{s.resize_with(7,Col::empty)}
@@ -499,18 +508,18 @@ static mut TILE:Vec<Col>=Vec::new(); // kind lk ht dl pl cc
 #[no_mangle] pub unsafe extern "C" fn hp_store_set(slot:usize,p:*const f64,n:usize){
     let s=&mut *std::ptr::addr_of_mut!(STORE);if s.len()<=slot{s.resize_with(slot+1,Col::empty)}s[slot]=Col::pack(std::slice::from_raw_parts(p,n));}
 // 블록 읽기: 길이가 음수면 저장소 slot(-길이-1)
-unsafe fn take_block(all:&[f64],at:&mut usize)->Vec<f64>{let l=all[*at];*at+=1;
+pub(crate) unsafe fn take_block(all:&[f64],at:&mut usize)->Vec<f64>{let l=all[*at];*at+=1;
     if l<= -4.0&&l>= -9.0{return nb_f64((-l) as usize-4)}
     if l<0.0{return (&*std::ptr::addr_of!(STORE))[(-l) as usize-1].wide()}
     let l=l as usize;let r=all[*at..*at+l].to_vec();*at+=l;r}
 // 타일별 판 정보: out = pl stress gt ac crustCell crustCore
-unsafe extern "C" fn hp_tile_labels(v:*const f64,pl:*const f64,st:*const f64,gt:*const f64,m:usize,seed:u32,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_tile_labels(v:*const f64,pl:*const f64,st:*const f64,gt:*const f64,m:usize,seed:u32,n:usize,out:*mut f64){
     let(pl,st,gt)=(std::slice::from_raw_parts(pl,m),std::slice::from_raw_parts(st,m),std::slice::from_raw_parts(gt,m));
     let mut t=vec![0.0;26*n];hp_tec_many(v,n,t.as_mut_ptr(),seed);let o=std::slice::from_raw_parts_mut(out,6*n);
     for k in 0..n{let i=t[26*k+3] as usize;o[k]=pl[i];o[n+k]=st[i];o[2*n+k]=gt[i];o[3*n+k]=if t[26*k+11]>0.0{1.0}else{0.0};o[4*n+k]=t[26*k+15];o[5*n+k]=if t[26*k+16]>0.0{1.0}else{0.0}}
 }
 // 지형장 + 화산 고도. pf = [coarseF, fineF, msf, riftD, riftW, lo, hi], vol = 화산마다 p e1 e2 f c R H flags (16)
-unsafe fn field_stage(cent:&[f64],lfaces:&[f64],lat:&[Vec<f64>;6],vol:&[f64],c:&[f64],pf:&[f64],seed:u32)->(Vec<f64>,Vec<f64>,Vec<f64>){
+pub(crate) unsafe fn field_stage(cent:&[f64],lfaces:&[f64],lat:&[Vec<f64>;6],vol:&[f64],c:&[f64],pf:&[f64],seed:u32)->(Vec<f64>,Vec<f64>,Vec<f64>){
     let k=cent.len()/3;let(cf,fine)=(pf[0] as usize,pf[1] as usize);
     let mut sm=vec![0.0;3*k];hp_sample_map(fine,cf,sm.as_mut_ptr());
     let faces:Vec<u32>=sm[..k].iter().map(|&x|x as u32).collect();let wts:Vec<u16>=sm[k..].iter().map(|&x|x as u16).collect();
@@ -534,7 +543,7 @@ unsafe fn field_stage(cent:&[f64],lfaces:&[f64],lat:&[Vec<f64>;6],vol:&[f64],c:&
 }
 
 // ===== 화면용: 질감 분류와 계절(월별) 계산 =====
-fn view_ss(a:f64,b:f64,x:f64)->f64{let t=((x-a)/(b-a)).clamp(0.0,1.0);t*t*(3.0-2.0*t)}
+pub(crate) fn view_ss(a:f64,b:f64,x:f64)->f64{let t=((x-a)/(b-a)).clamp(0.0,1.0);t*t*(3.0-2.0*t)}
 // inp: 타일당 [bio,lk,kind,dl,vo,기후있음,Tw,m,rl] · k: [5개 상수, biome->질감 16개]
 #[no_mangle] pub unsafe extern "C" fn hp_tex_class(inp:*const f64,k:*const f64,n:usize,out:*mut f64){
  let a=std::slice::from_raw_parts(inp,9*n);let k=std::slice::from_raw_parts(k,21);let o=std::slice::from_raw_parts_mut(out,n);
@@ -558,11 +567,11 @@ fn view_ss(a:f64,b:f64,x:f64)->f64{let t=((x-a)/(b-a)).clamp(0.0,1.0);t*t*(3.0-2
  for k in 0..12{o[k]=p[1]*wt[k]/ws;}}
 
 // ===== 지형 색: 기후 값을 Rust에 보관하고 타일 색을 여기서 계산 =====
-static mut CLIM:(u32,Vec<f64>)=(0,Vec::new());
+pub(crate) static mut CLIM:(u32,Vec<f64>)=(0,Vec::new());
 #[no_mangle] pub unsafe extern "C" fn hp_climate_store(p:*const f64,n:usize,id:u32){let c=&mut *std::ptr::addr_of_mut!(CLIM);c.0=id;c.1.clear();c.1.extend_from_slice(std::slice::from_raw_parts(p,48*n));}
 #[no_mangle] pub unsafe extern "C" fn hp_climate_held()->u32{(*std::ptr::addr_of!(CLIM)).0}
-type Rgb=[f64;3];
-fn mix(a:Rgb,b:Rgb,t:f64)->Rgb{[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
+pub(crate) type Rgb=[f64;3];
+pub(crate) fn mix(a:Rgb,b:Rgb,t:f64)->Rgb{[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
 // inp: 타일당 [ht,kind,lk,vo,vs,dl,bio,pr,gw,rw,x,y,z] · off/adj: 이웃 · k: [sea,DEPTHK,tmpo,weto,t0,t1,t2,seed] 뒤에 색 목록
 #[no_mangle] pub unsafe extern "C" fn hp_terrain_color(inp:*const f64,off:*const f64,adj:*const f64,m_adj:usize,k:*const f64,nk:usize,n:usize,out:*mut f64){
  let a=std::slice::from_raw_parts(inp,13*n);let off=std::slice::from_raw_parts(off,n+1);let adj=std::slice::from_raw_parts(adj,m_adj);

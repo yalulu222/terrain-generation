@@ -1,5 +1,13 @@
+use crate::water_flow::hp_c_ptr;
+use crate::color_maps::{hp_fw_from_plates, hp_gen_relief_inputs, hp_ico, hp_plate_grid, hp_plate_grid_apply, hp_world_run};
+use crate::crust_map::{hp_terrain_field_batch, hp_volcano_list};
+use crate::fire_biome::{hp_climate_cells, hp_climate_inputs};
+use crate::grid::{F, V};
+use crate::rain_names::{hp_plates, hp_plates_ptr};
+use crate::river_graph_finish::{CLIM, hp_climate_store};
+use crate::terrain_field::{hp_fw_nplate};
 // ===== 판 생성 지휘: 인접 그래프 → 판·지각·응력 → 격자를 Rust 호출 한 번으로 =====
-static mut PLATE_NB:(Vec<f64>,Vec<f64>)=(Vec::new(),Vec::new());
+pub(crate) static mut PLATE_NB:(Vec<f64>,Vec<f64>)=(Vec::new(),Vec::new());
 
 #[no_mangle] pub unsafe extern "C" fn hp_generate_plates(rp:*const f64,m:usize,faces:*const f64,nf:usize,cp:*const f64,nc:usize,pp:*const f64,cell:*const f64,out:*mut f64){
  let f=std::slice::from_raw_parts(faces,3*nf);
@@ -37,7 +45,7 @@ static mut PLATE_NB:(Vec<f64>,Vec<f64>)=(Vec::new(),Vec::new());
 
 
 // 타일 선택: 정점·이웃을 Rust가 보관하고 가장 가까운 타일을 찾아감
-static mut PICK:(Vec<f64>,Vec<usize>,Vec<usize>)=(Vec::new(),Vec::new(),Vec::new());
+pub(crate) static mut PICK:(Vec<f64>,Vec<usize>,Vec<usize>)=(Vec::new(),Vec::new(),Vec::new());
 #[no_mangle] pub unsafe extern "C" fn hp_pick_set(v:*const f64,off:*const u32,adj:*const u32,n:usize,m:usize){
  let p=&mut *std::ptr::addr_of_mut!(PICK);
  p.0=std::slice::from_raw_parts(v,3*n).to_vec();
@@ -185,7 +193,7 @@ static mut PICK:(Vec<f64>,Vec<usize>,Vec<usize>)=(Vec::new(),Vec::new(),Vec::new
 #[no_mangle] pub unsafe extern "C" fn hp_climate_select(id:u32)->u32{((*std::ptr::addr_of!(CLIM)).0==id) as u32}
 
 // ===== 화산 목록: 판 버퍼에서 바로 읽어 생성 (JS 객체 없음). 판 정보 = 타일 23칸 뒤에 판마다 [w3,sp,c,t,area,k,이웃k] =====
-unsafe extern "C" fn hp_volcanoes(c:*const f64,d:*const f64,m:usize,seed:u32)->usize{
+pub(crate) unsafe extern "C" fn hp_volcanoes(c:*const f64,d:*const f64,m:usize,seed:u32)->usize{
  let b=hp_plates_ptr();let np=*b as usize;let mut at=3+23*m;
  let mut cont=vec![0u8;np];let mut w=vec![0.0f64;3*np];
  for q in 0..np{for j in 0..3{w[3*q+j]=*b.add(at+j);}cont[q]=(*b.add(at+4)!=0.0) as u8;at+=8+*b.add(at+7) as usize;}
@@ -193,7 +201,7 @@ unsafe extern "C" fn hp_volcanoes(c:*const f64,d:*const f64,m:usize,seed:u32)->u
  hp_volcano_list(c.add(951),dp.as_ptr(),cont.as_ptr(),w.as_ptr(),seed) as usize}
 
 // ===== 저해상도 지형: low, stress, continent, dist, shore, core 는 Rust 가 보관. out = sea, sr, lo, hi =====
-static mut COARSE:Vec<Vec<f64>>=Vec::new();
+pub(crate) static mut COARSE:Vec<Vec<f64>>=Vec::new();
 #[no_mangle] pub unsafe extern "C" fn hp_coarse_lattice(p:*const f64,n:usize,seed:u32,k:*const f64,out:*mut f64){
  let k=std::slice::from_raw_parts(k,6);
  let(mut h,mut s,mut det)=(vec![0.0f64;n],vec![0.0f64;n],vec![0.0f64;n]);let mut cc=vec![0u8;n];

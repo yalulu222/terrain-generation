@@ -49,4 +49,4 @@ hex-planet/
 
 ## 분리 구조 (고칠 파일 찾기)
 - `js/app/NN-이름.js`: 화면 코드. `js/app.js` 가 번호 순서로 이어 실행합니다. 파일 하나만으로는 실행되지 않고 변수를 공유합니다. 새 조각은 `js/app.js` 목록에도 추가하세요. 웹 서버(GitHub Pages 등)에서만 열립니다.
-- `rust/planet/이름.rs`: 계산 코드. `rust/planet.rs` 가 `include!` 로 합칩니다. 빌드 명령 대상은 그대로 `rust/planet.rs` 입니다.
+- `rust/planet/이름.rs`: 계산 코드. `rust/planet.rs` 의 모듈입니다. 의존 관계는 `rust/ARCHITECTURE.md`. 빌드 명령 대상은 그대로 `rust/planet.rs` 입니다.

@@ -1,3 +1,9 @@
+use crate::crust_map::{hp_crust_map};
+use crate::erosion_rivers::{hp_moist_prep, hp_wind_rotate, hp_wind_smooth};
+use crate::fire_biome::{hp_climate_geometry, hp_ebm_solve, hyp3};
+use crate::grid::{BUF, Mulberry, fbm3, hp_climate_vapor, hp_face_noise, hp_wind_static_batch, ib, land_comps, merge_leaves, norm, pick, rnd, roughen, sea_basins, shape};
+use crate::terrain_field::{hp_tec_many};
+use crate::water_flow::{hp_flow_vector_project, hp_stress_kernel};
 // 연 강수량 (육지는 시뮬레이션 값 보정, 바다는 위도대 추정)
 #[no_mangle]
 pub unsafe extern "C" fn hp_rain_field(c:*const f64,kind:*const f64,no:*const u32,nv:*const u32,rr:*const f64,hu:*const f64,p:*const f64,n:usize,has_hu:u32,np:usize,out:*mut f64){
@@ -52,7 +58,7 @@ pub unsafe extern "C" fn hp_rain_field(c:*const f64,kind:*const f64,no:*const u3
     }
 }
 
-unsafe extern "C" fn hp_ocean_finish(u:*const f64,h0:*const f64,no:*const f64,nv:*const f64,north:*const f64,y:*const f64,lf:*const f64,p:*const f64,n:usize,np:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_ocean_finish(u:*const f64,h0:*const f64,no:*const f64,nv:*const f64,north:*const f64,y:*const f64,lf:*const f64,p:*const f64,n:usize,np:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (u,h0,no,north,y,lf,p)=(s(u,3*n),s(h0,n),s(no,n+1),s(north,3*n),s(y,n),s(lf,n),s(p,np));
     let nv=s(nv,no[n] as usize);
@@ -92,7 +98,7 @@ unsafe extern "C" fn hp_ocean_finish(u:*const f64,h0:*const f64,no:*const f64,nv
         rest[i]=cur as f64;rest[n+i]=so as f64;rest[2*n+i]=sst as f64;
     }
 }
-unsafe extern "C" fn hp_climate_init(ch:*const f64,vo:*const f64,vd:*const f64,y:*const f64,e:*const f64,no:*const f64,p:*const f64,k:usize,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_climate_init(ch:*const f64,vo:*const f64,vd:*const f64,y:*const f64,e:*const f64,no:*const f64,p:*const f64,k:usize,n:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (ch,vo,y,e,no,p)=(s(ch,k),s(vo,n+1),s(y,n),s(e,3*n),s(no,3*n),s(p,1));
     let vd=s(vd,vo[n] as usize);let o=std::slice::from_raw_parts_mut(out,4*n);
@@ -104,7 +110,7 @@ unsafe extern "C" fn hp_climate_init(ch:*const f64,vo:*const f64,vd:*const f64,y
         for d in 0..3{o[n+3*i+d]=e[3*i+d]*u+no[3*i+d]*mm;}
     }
 }
-unsafe extern "C" fn hp_land_rank(h0:*const f64,pr:*const f64,t:*const f64,nt:usize,p:*const f64,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_land_rank(h0:*const f64,pr:*const f64,t:*const f64,nt:usize,p:*const f64,n:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;
     let (h0,pr,t,p)=(s(h0,n),s(pr,n),s(t,2*nt),s(p,4));
     let (mut sum,mut c)=(0.0,0.0);for i in 0..n{if h0[i]>=p[0]{sum+=pr[i];c+=1.0;}}
@@ -118,7 +124,7 @@ unsafe extern "C" fn hp_land_rank(h0:*const f64,pr:*const f64,t:*const f64,nt:us
         o[i]=(y0+(y1-y0)*((mm-x0)/(x1-x0)).min(1.0).max(0.0)) as f32 as f64;
     }
 }
-unsafe extern "C" fn hp_equator_humidity(so:*const f64,y:*const f64,p:*const f64,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_equator_humidity(so:*const f64,y:*const f64,p:*const f64,n:usize,out:*mut f64){
     let s=std::slice::from_raw_parts::<f64>;let (so,y,eq)=(s(so,n),s(y,n),*p);
     for (i,o) in std::slice::from_raw_parts_mut(out,n).iter_mut().enumerate(){
         let l=y[i].min(1.0).max(-1.0).asin()*57.2958/15.0;
@@ -133,7 +139,7 @@ pub unsafe extern "C" fn hp_biome(f:*const f64,p:*const f64,n:usize,out:*mut f64
     let a=|i:usize|p[12+i-141];
     for (q,o) in f.chunks(16).zip(std::slice::from_raw_parts_mut(out,n).iter_mut()){*o=biome_rule(q,p).0;}
 }
-fn biome_rule(q:&[f64],p:&[f64])->(f64,u32){
+pub(crate) fn biome_rule(q:&[f64],p:&[f64])->(f64,u32){
     let a=|i:usize|p[12+i-141];
         let (tw,tc,t,m,ai,mi,fire,cst,rl,fl,wl,sn,run,g10,am,pr)=(q[0],q[1],q[2],q[3],q[4],q[5],q[6],q[7]!=0.0,q[8],q[9],q[10],q[11],q[12],q[13],q[14],q[15]);
         let cold=t<p[5]||tc<0.0;let hot=tc>=p[6];
@@ -157,17 +163,17 @@ fn biome_rule(q:&[f64],p:&[f64])->(f64,u32){
     let(b,k)=biome_rule(std::slice::from_raw_parts(f,16),std::slice::from_raw_parts(p,22));*out=b+100.0*k as f64;}
 
 // ===== 기후 지휘부: 바람·해류·최종 기후 (JS WindField / OceanCurrents / climateFinal) =====
-struct Grid<'a>{n:usize,off:Vec<u32>,adj:Vec<u32>,dir:Vec<f32>,v:&'a[f64],offf:&'a[f64],adjf:&'a[f64]}
-fn grid<'a>(v:&'a[f64],nbo:&'a[f64],nbd:&'a[f64])->Grid<'a>{let n=v.len()/3;
+pub(crate) struct Grid<'a>{pub(crate) n:usize,pub(crate) off:Vec<u32>,pub(crate) adj:Vec<u32>,pub(crate) dir:Vec<f32>,pub(crate) v:&'a[f64],pub(crate) offf:&'a[f64],pub(crate) adjf:&'a[f64]}
+pub(crate) fn grid<'a>(v:&'a[f64],nbo:&'a[f64],nbd:&'a[f64])->Grid<'a>{let n=v.len()/3;
     let off:Vec<u32>=nbo.iter().map(|&x|x as u32).collect();let adj:Vec<u32>=nbd.iter().map(|&x|x as u32).collect();
     let mut dir=vec![0f32;adj.len()*3];
     for i in 0..n{for e in off[i] as usize..off[i+1] as usize{let j=adj[e] as usize;let d=[v[3*j]-v[3*i],v[3*j+1]-v[3*i+1],v[3*j+2]-v[3*i+2]];
         let mut l=hyp3(d);if l==0.0{l=1.0}for k in 0..3{dir[e*3+k]=(d[k]/l) as f32}}}
     Grid{n,off,adj,dir,v,offf:nbo,adjf:nbd}}
-fn flow_project(g:&Grid,base:&[f64],cond:&[f32],keep:f64,iters:f64)->Vec<f64>{let mut out=vec![0.0;g.n*3];
+pub(crate) fn flow_project(g:&Grid,base:&[f64],cond:&[f32],keep:f64,iters:f64)->Vec<f64>{let mut out=vec![0.0;g.n*3];
     hp_flow_vector_project(g.off.as_ptr(),g.adj.as_ptr(),g.dir.as_ptr(),base.as_ptr(),cond.as_ptr(),g.n,keep,iters as i32,out.as_mut_ptr());out}
 // p = [sea, level, seed, mtBlock]
-unsafe fn wind_apply(g:&Grid,w:&[f64],h0:&[f64],c:&[f64],p:&[f64])->Vec<f64>{let n=g.n;
+pub(crate) unsafe fn wind_apply(g:&Grid,w:&[f64],h0:&[f64],c:&[f64],p:&[f64])->Vec<f64>{let n=g.n;
     let(mut cs,mut sn,mut sp)=(vec![0.0;n],vec![0.0;n],vec![0.0;n]);
     hp_wind_static_batch(g.v.as_ptr(),cs.as_mut_ptr(),sn.as_mut_ptr(),sp.as_mut_ptr(),n,p[2] as i64 as i32);
     let mut r=vec![0.0;4*n];
@@ -177,7 +183,7 @@ unsafe fn wind_apply(g:&Grid,w:&[f64],h0:&[f64],c:&[f64],p:&[f64])->Vec<f64>{let
     let mut o=vec![0.0;3*n];
     hp_wind_smooth(g.offf.as_ptr(),g.adjf.as_ptr(),fv.as_ptr(),g.adjf.len(),n,o.as_mut_ptr());o}
 // p = [sea, level, smooth, curHeat, humLat, curRain, tmp]; 반환: cuv(3n), cur(n), so(n), sst(n)
-unsafe fn ocean_solve(g:&Grid,h0:&[f64],ew:&[f64],north:&[f64],lf:&[f64],c:&[f64],p:&[f64])->Vec<f64>{let n=g.n;
+pub(crate) unsafe fn ocean_solve(g:&Grid,h0:&[f64],ew:&[f64],north:&[f64],lf:&[f64],c:&[f64],p:&[f64])->Vec<f64>{let n=g.n;
     let mut u0=vec![0.0;3*n];let mut cond=vec![0f32;n];let mut y=vec![0.0;n];
     for i in 0..n{y[i]=g.v[3*i+1];if h0[i]<p[0]{cond[i]=1.0;let zu=-(4.0*y[i].asin()).cos()*c[1456];for k in 0..3{u0[3*i+k]=ew[3*i+k]*zu}}}
     let u=flow_project(g,&u0,&cond,0.0,(64.0+c[1457]*p[1]+0.5).floor());
@@ -189,7 +195,7 @@ unsafe fn ocean_solve(g:&Grid,h0:&[f64],ew:&[f64],north:&[f64],lf:&[f64],c:&[f64
 
 // p = [sea,level,seed,hadley,mtBlock,eqh,curHeat,humLat,curRain,tmp,subsMode,flat,windCarry,cap,mtCap,latBase,latAmp,subsLat,subsW,subs,oro,slope,recycle,landMM,wet]
 // out = h0(n) wd(3n) cur(n) cuv(3n) so(n) sst(n) pr(n) hu(n) rcy(n) prn(n)
-unsafe extern "C" fn hp_climate_final(v:*const f64,nbo:*const f64,nbd:*const f64,vfo:*const f64,vfd:*const f64,ch:*const f64,c:*const f64,p:*const f64,m:usize,mv:usize,k:usize,nc:usize,n:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_climate_final(v:*const f64,nbo:*const f64,nbd:*const f64,vfo:*const f64,vfd:*const f64,ch:*const f64,c:*const f64,p:*const f64,m:usize,mv:usize,k:usize,nc:usize,n:usize,out:*mut f64){
     use std::slice::from_raw_parts as s;
     let(c,p)=(s(c,nc),s(p,25));let(sea,level)=(p[0],p[1]);
     let g=grid(s(v,3*n),s(nbo,n+1),s(nbd,m));let _=mv;
@@ -237,9 +243,9 @@ unsafe extern "C" fn hp_climate_final(v:*const f64,nbo:*const f64,nbd:*const f64
 }
 
 // ===== 바다·대륙 이름 붙이기 (JS seaMap / landMap) =====
-static mut MAPS_JSON:String=String::new();
-fn word(rr:&mut Mulberry,sy:&[&str],p:f64)->String{let ln=2+if rr.next()<p{1}else{0};(0..ln).map(|_|sy[(rr.next()*sy.len() as f64).floor() as usize]).collect()}
-fn put_name(o:&mut String,nm:&str,cls:&str){if !o.ends_with('['){o.push(',')}o.push_str("{\"name\":\"");o.push_str(nm);o.push_str("\",\"cls\":\"");o.push_str(cls);o.push_str("\",");}
+pub(crate) static mut MAPS_JSON:String=String::new();
+pub(crate) fn word(rr:&mut Mulberry,sy:&[&str],p:f64)->String{let ln=2+if rr.next()<p{1}else{0};(0..ln).map(|_|sy[(rr.next()*sy.len() as f64).floor() as usize]).collect()}
+pub(crate) fn put_name(o:&mut String,nm:&str,cls:&str){if !o.ends_with('['){o.push(',')}o.push_str("{\"name\":\"");o.push_str(nm);o.push_str("\",\"cls\":\"");o.push_str(cls);o.push_str("\",");}
 // I = off(n+1) | adj | kind, ac(n) | out = sr(n) sd(n) ln(n) | 문자열은 hp_maps_ptr
 #[no_mangle] pub unsafe extern "C" fn hp_maps(off:*const f64,adj:*const f64,kind:*const f64,ac:*const f64,c:*const f64,nc:usize,seed:f64,level:f64,m:usize,n:usize,out:*mut f64)->usize{
     use std::slice::from_raw_parts as s;
@@ -315,10 +321,10 @@ fn put_name(o:&mut String,nm:&str,cls:&str){if !o.ends_with('['){o.push(',')}o.p
 #[no_mangle] pub unsafe extern "C" fn hp_maps_ptr()->*const u8{(*std::ptr::addr_of!(MAPS_JSON)).as_ptr()}
 
 // ===== 판 생성 지휘부 (JS world). 난수는 Rust rnd() (시작할 때 hp_rng_swap(seed+1)) =====
-static mut PL_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut PL_OUT:Vec<f64>=Vec::new();
 // p = [seed, NP, mode, plateWob, share, cells, cores, shape, mt 12개]
 // out = [NP, hasCrust, cores, pl, gt, op, cv, sh, stress, shear, src, dd, other (각 m), vel 3m, tensor 6m, crust 4m, 판마다 wx wy wz s c t area 인접수 인접...]
-unsafe extern "C" fn hp_plates(rpp:*const f64,nbo:*const f64,nbd:*const f64,cp:*const f64,pp:*const f64,m:usize,e:usize,nc:usize)->usize{
+pub(crate) unsafe extern "C" fn hp_plates(rpp:*const f64,nbo:*const f64,nbd:*const f64,cp:*const f64,pp:*const f64,m:usize,e:usize,nc:usize)->usize{
     use std::slice::from_raw_parts as sl;
     let(rp,c,p)=(sl(rpp,3*m),sl(cp,nc),sl(pp,20));
     let off:Vec<i32>=sl(nbo,m+1).iter().map(|&x|x as i32).collect();let adj:Vec<i32>=sl(nbd,e).iter().map(|&x|x as i32).collect();
@@ -394,7 +400,7 @@ unsafe extern "C" fn hp_plates(rpp:*const f64,nbo:*const f64,nbd:*const f64,cp:*
 
 // ===== 샘플 격자 · 화산 격자 · 융기 (JS buildFieldSampleMap / volcanoIndex / U 계산) =====
 // out = faces K, weights 2K
-unsafe extern "C" fn hp_sample_map(fine:usize,cf:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_sample_map(fine:usize,cf:usize,out:*mut f64){
     let k=20*fine*fine;let o=std::slice::from_raw_parts_mut(out,3*k);
     let(cff,ff)=(cf as f64,fine as f64);let mut n=0;
     for base in 0..20{for i in 0..fine{for j in 0..fine-i{
@@ -407,9 +413,9 @@ unsafe extern "C" fn hp_sample_map(fine:usize,cf:usize,out:*mut f64){
             o[n]=(base*cf*cf+face) as f64;o[k+2*n]=w0;o[k+2*n+1]=(wb*65535.0+0.5).floor().min(65535.0-w0);n+=1;}
     }}}
 }
-static mut VG_OUT:Vec<f64>=Vec::new();
+pub(crate) static mut VG_OUT:Vec<f64>=Vec::new();
 // v = 화산마다 (x,y,z,R). 반환: [gridOff 8001, gridIds...]
-unsafe extern "C" fn hp_vol_grid(v:*const f64,nv:usize,c:*const f64)->usize{
+pub(crate) unsafe extern "C" fn hp_vol_grid(v:*const f64,nv:usize,c:*const f64)->usize{
     let v=std::slice::from_raw_parts(v,4*nv);let(cs,a,b)=(*c.add(1017),*c.add(1018),*c.add(1019));
     let mut g=vec![Vec::<usize>::new();8000];
     for u in 0..nv{let r=2.0*(a*v[4*u+3]/2.0).sin()+b;
@@ -421,9 +427,9 @@ unsafe extern "C" fn hp_vol_grid(v:*const f64,nv:usize,c:*const f64)->usize{
     for l in &g{o.extend(l.iter().map(|&x|x as f64))}
     o.len()
 }
-unsafe extern "C" fn hp_vol_grid_ptr()->*const f64{(*std::ptr::addr_of!(VG_OUT)).as_ptr()}
+pub(crate) unsafe extern "C" fn hp_vol_grid_ptr()->*const f64{(*std::ptr::addr_of!(VG_OUT)).as_ptr()}
 // p = [upOcean, upBase, upPress, upColl, upW, upFine, upReg]
-unsafe extern "C" fn hp_uplift(cent:*const f64,tri:*const f64,stv:*const f64,p:*const f64,c:*const f64,seed:u32,ns:usize,k:usize,out:*mut f64){
+pub(crate) unsafe extern "C" fn hp_uplift(cent:*const f64,tri:*const f64,stv:*const f64,p:*const f64,c:*const f64,seed:u32,ns:usize,k:usize,out:*mut f64){
     use std::slice::from_raw_parts as sl;
     let(tri,stv,p)=(sl(tri,3*k),sl(stv,ns),sl(p,7));
     let mut t=vec![0.0;26*k];hp_tec_many(cent,k,t.as_mut_ptr(),seed);

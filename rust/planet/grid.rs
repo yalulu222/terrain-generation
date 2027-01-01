@@ -1,10 +1,10 @@
-// hex_planet 이식 1단계: ico2 구면 격자 (JS와 정점·면 순서 동일)
 use std::collections::HashMap;
-static mut IN:[f64;96]=[0.0;96]; // 정점 12개(36) + 면 20개(60)
-static mut V:Vec<f64>=Vec::new();
-static mut F:Vec<u32>=Vec::new();
+// hex_planet 이식 1단계: ico2 구면 격자 (JS와 정점·면 순서 동일)
+pub(crate) static mut IN:[f64;96]=[0.0;96]; // 정점 12개(36) + 면 20개(60)
+pub(crate) static mut V:Vec<f64>=Vec::new();
+pub(crate) static mut F:Vec<u32>=Vec::new();
 // V8의 Math.hypot와 같은 순서로 계산
-fn norm(p:[f64;3])->[f64;3]{let m=p.iter().fold(0.0f64,|m,x|m.max(x.abs()));let(mut s,mut c)=(0.0f64,0.0f64);
+pub(crate) fn norm(p:[f64;3])->[f64;3]{let m=p.iter().fold(0.0f64,|m,x|m.max(x.abs()));let(mut s,mut c)=(0.0f64,0.0f64);
  for x in p{let n=x.abs()/m;let y=n*n-c;let t=s+y;c=(t-s)-y;s=t}let l=s.sqrt()*m;[p[0]/l,p[1]/l,p[2]/l]}
 #[no_mangle] pub extern "C" fn input()->*mut f64{unsafe{std::ptr::addr_of_mut!(IN) as *mut f64}}
 #[no_mangle] pub extern "C" fn build(n:usize){unsafe{
@@ -22,11 +22,11 @@ fn norm(p:[f64;3])->[f64;3]{let m=p.iter().fold(0.0f64,|m,x|m.max(x.abs()));let(
 #[no_mangle] pub extern "C" fn flen()->usize{unsafe{(*std::ptr::addr_of!(F)).len()}}
 
 // 2단계: 시드 난수(mulberry)와 값 노이즈 (JS mulberry, hf, vn, fbm3 대응)
-pub struct Mulberry(u32,bool); // true: JS의 R 스트림(rnd)을 그대로 사용
+pub struct Mulberry(pub(crate) u32,pub(crate) bool); // true: JS의 R 스트림(rnd)을 그대로 사용
 impl Mulberry{pub fn new(a:u32)->Self{Self(a,false)}
  pub fn next(&mut self)->f64{if self.1{return unsafe{rnd()};}self.0=self.0.wrapping_add(0x6D2B79F5);let a=self.0;
   let mut t=(a^(a>>15)).wrapping_mul(1|a);t=t.wrapping_add((t^(t>>7)).wrapping_mul(61|t))^t;(t^(t>>14)) as f64/4294967296.0}}
-fn hf(h:u32)->f64{let mut h=(h^(h>>13)).wrapping_mul(1274126177);h^=h>>16;h as f64/4294967295.0}
+pub(crate) fn hf(h:u32)->f64{let mut h=(h^(h>>13)).wrapping_mul(1274126177);h^=h>>16;h as f64/4294967295.0}
 #[no_mangle] pub extern "C" fn vn(x:f64,y:f64,z:f64,seed:u32)->f64{
  let(xi,yi,zi)=(x.floor(),y.floor(),z.floor());let s=|t:f64|t*t*(3.0-2.0*t);let(fx,fy,fz)=(s(x-xi),s(y-yi),s(z-zi));
  let a=(xi as i64 as u32).wrapping_mul(374761393).wrapping_add(seed.wrapping_mul(144665));
@@ -38,15 +38,15 @@ fn hf(h:u32)->f64{let mut h=(h^(h>>13)).wrapping_mul(1274126177);h^=h>>16;h as f
   let n=f64x2_splat(4294967295.0);let p=f64x2_div(f64x2_convert_low_u32x4(h),n);let q=f64x2_div(f64x2_convert_low_u32x4(i32x4_shuffle::<2,3,2,3>(h,h)),n);
   let r=f64x2_add(p,f64x2_mul(f64x2_sub(q,p),f64x2_splat(fx)));let(r0,r1)=(f64x2_extract_lane::<0>(r),f64x2_extract_lane::<1>(r));r0+(r1-r0)*fy};
  let(e0,e1)=(e(base),e(i32x4_add(base,i32x4_splat(1274126177))));e0+(e1-e0)*fz}
-extern "C" fn fbm3(x:f64,y:f64,z:f64,seed:u32)->f64{let(mut s,mut a,mut f,mut t)=(0.0,0.5,1.5,0.0);
+pub(crate) extern "C" fn fbm3(x:f64,y:f64,z:f64,seed:u32)->f64{let(mut s,mut a,mut f,mut t)=(0.0,0.5,1.5,0.0);
  for _ in 0..6{s+=a*vn(x*f,y*f,z*f,seed);t+=a;a*=0.5;f*=2.0}s/t}
 
 // 3단계: 판 경계 거칠게 (JS roughenPlateBorders 대응). BUF: 좌표 3m, I: [off m+1 | adj | pl m | seeds]
-static mut BUF:Vec<f64>=Vec::new();
-static mut I:Vec<i32>=Vec::new();
+pub(crate) static mut BUF:Vec<f64>=Vec::new();
+pub(crate) static mut I:Vec<i32>=Vec::new();
 #[no_mangle] pub extern "C" fn pos(n:usize)->*mut f64{unsafe{let b=&mut *std::ptr::addr_of_mut!(BUF);b.resize(n,0.0);b.as_mut_ptr()}}
 #[no_mangle] pub extern "C" fn ints(n:usize)->*mut i32{unsafe{let b=&mut *std::ptr::addr_of_mut!(I);b.resize(n,0);b.as_mut_ptr()}}
-extern "C" fn roughen(m:usize,edges:usize,ns:usize,np:usize,wob:f64,seed:u32)->*const i32{unsafe{
+pub(crate) extern "C" fn roughen(m:usize,edges:usize,ns:usize,np:usize,wob:f64,seed:u32)->*const i32{unsafe{
  let rp=&*std::ptr::addr_of!(BUF);let a=&mut *std::ptr::addr_of_mut!(I);
  let base=m+1+edges;let(off,adj)=(a[..m+1].to_vec(),a[m+1..base].to_vec());let pl=a[base..base+m].to_vec();let seeds=a[base+m..base+m+ns].to_vec();
  let nb=|i:usize|&adj[off[i] as usize..off[i+1] as usize];
@@ -76,7 +76,7 @@ extern "C" fn roughen(m:usize,edges:usize,ns:usize,np:usize,wob:f64,seed:u32)->*
  a.clear();a.extend_from_slice(&out);a.as_ptr()}}
 
 // 4단계: 판 모양 (JS shapePlates 대응). BUF: 좌표 3m | 난수 6np, I: off m+1 | adj | seeds np | target np. 결과: I=pl, BUF=gt
-fn cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+pub(crate) fn cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
 #[no_mangle] pub extern "C" fn shape(m:usize,edges:usize,np:usize,seed:u32){unsafe{
  let buf=&mut *std::ptr::addr_of_mut!(BUF);let ib=&mut *std::ptr::addr_of_mut!(I);
  let off=ib[..m+1].to_vec();let adj=ib[m+1..m+1+edges].to_vec();let base_i=m+1+edges;
@@ -129,11 +129,11 @@ fn cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],
 
 // 5단계: 대륙 판 고르기 (JS pickContinentalPlates 대응). 난수는 JS의 R()을 그대로 호출.
 // I: off m+1 | adj | pl m | ac np | 첫 판, BUF: 좌표 3m | 상수 16. 결과: I = 판별 대륙 여부(0/1)
-#[link(wasm_import_module="env")] extern "C"{fn mark(i:u32);}
+#[link(wasm_import_module="env")] extern "C"{pub(crate) fn mark(i:u32);}
 // 시드 난수(mulberry32). hp_rng_swap 은 상태를 바꾸고 이전 상태를 돌려줌
-static mut RNG:u32=0;
+pub(crate) static mut RNG:u32=0;
 #[no_mangle] pub unsafe extern "C" fn hp_rng_swap(s:u32)->u32{let p=RNG;RNG=s;p}
-unsafe fn rnd()->f64{RNG=RNG.wrapping_add(0x6D2B79F5);let a=RNG;let mut t=(a^(a>>15)).wrapping_mul(1|a);t=t.wrapping_add((t^(t>>7)).wrapping_mul(61|t))^t;(t^(t>>14)) as f64/4294967296.0}
+pub(crate) unsafe fn rnd()->f64{RNG=RNG.wrapping_add(0x6D2B79F5);let a=RNG;let mut t=(a^(a>>15)).wrapping_mul(1|a);t=t.wrapping_add((t^(t>>7)).wrapping_mul(61|t))^t;(t^(t>>14)) as f64/4294967296.0}
 #[no_mangle] pub extern "C" fn pick(mode:u32,m:usize,edges:usize,np:usize,share:f64){unsafe{
  let buf=&*std::ptr::addr_of!(BUF);let ib=&mut *std::ptr::addr_of_mut!(I);
  let off=&ib[..m+1];let adj=&ib[m+1..m+1+edges];let b0=m+1+edges;let pl=&ib[b0..b0+m];
@@ -189,7 +189,7 @@ unsafe fn rnd()->f64{RNG=RNG.wrapping_add(0x6D2B79F5);let a=RNG;let mut t=(a^(a>
 
 #[no_mangle] pub extern "C" fn out_len()->usize{ib().len()}
 // 6단계: 타일·코너 인접 그래프, 잎 판 병합, 바다 분지 나누기
-fn ib()->&'static mut Vec<i32>{unsafe{&mut *std::ptr::addr_of_mut!(I)}}
+pub(crate) fn ib()->&'static mut Vec<i32>{unsafe{&mut *std::ptr::addr_of_mut!(I)}}
 // I: 면 3k. 결과: off n+1 | adj
 #[no_mangle] pub extern "C" fn tile_graph(n:usize,k:usize){let b=ib();let mut s=vec![[0i32;6];n];let mut c=vec![0usize;n];
  for q in b[..3*k].chunks(3){for (x,y) in [(0,1),(0,2),(1,0),(1,2),(2,0),(2,1)]{let(a,v)=(q[x] as usize,q[y]);if !s[a][..c[a]].contains(&v){s[a][c[a]]=v;c[a]+=1}}}
@@ -200,7 +200,7 @@ fn ib()->&'static mut Vec<i32>{unsafe{&mut *std::ptr::addr_of_mut!(I)}}
  for f in 0..k{let q=&b[f*3..f*3+3];for(x,y)in [(q[0],q[1]),(q[1],q[2]),(q[2],q[0])]{let(x,y)=(x as usize,y as usize);let key=if x<y{x*n+y}else{y*n+x};
   match em.get(&key){None=>{em.insert(key,f);}Some(&o)=>{cn[f*3+c[f]]=o as i32;c[f]+=1;cn[o*3+c[o]]=f as i32;c[o]+=1}}}}*b=cn;}
 // I: off m+1 | adj | pl m. 결과: pl m | 지운 판 번호들(순서대로)
-extern "C" fn merge_leaves(m:usize,edges:usize,np:usize){let b=ib();let off=b[..m+1].to_vec();let adj=b[m+1..m+1+edges].to_vec();let mut pl=b[m+1+edges..].to_vec();
+pub(crate) extern "C" fn merge_leaves(m:usize,edges:usize,np:usize){let b=ib();let off=b[..m+1].to_vec();let adj=b[m+1..m+1+edges].to_vec();let mut pl=b[m+1+edges..].to_vec();
  let mut n=np;let mut gone=Vec::new();let mut guard=0;
  while guard<n*2{let mut area=vec![0usize;n];let mut nbrs=vec![std::collections::BTreeSet::new();n];
   for i in 0..m{let p=pl[i] as usize;area[p]+=1;for &j in &adj[off[i] as usize..off[i+1] as usize]{let t=pl[j as usize];if t!=pl[i]{nbrs[p].insert(t);}}}
@@ -246,9 +246,9 @@ extern "C" fn merge_leaves(m:usize,edges:usize,np:usize){let b=ib();let off=b[..
 
 // 7단계: 타일 꼭짓점의 색·법선 부드럽게 (JS smoothRing, smoothNorm 대응)
 // I: rs nv | m nv | 면 번호(고리 순) r | 면 3k | 타일 분류 nv
-fn hyp(p:[f64;3])->f64{let m=p.iter().fold(0.0f64,|m,x|m.max(x.abs()));if m==0.0{return 0.0}let(mut s,mut c)=(0.0f64,0.0f64);
+pub(crate) fn hyp(p:[f64;3])->f64{let m=p.iter().fold(0.0f64,|m,x|m.max(x.abs()));if m==0.0{return 0.0}let(mut s,mut c)=(0.0f64,0.0f64);
  for x in p{let n=x.abs()/m;let y=n*n-c;let t=s+y;c=(t-s)-y;s=t}s.sqrt()*m}
-fn or1(v:f64)->f64{if v==0.0||v.is_nan(){1.0}else{v}}
+pub(crate) fn or1(v:f64)->f64{if v==0.0||v.is_nan(){1.0}else{v}}
 // BUF: 타일 색 3nv | 상수 9. 결과: 꼭짓점 색 3r
 #[no_mangle] pub extern "C" fn smooth_ring(nv:usize,r:usize,k:usize,shore:u32){unsafe{let b=&mut *std::ptr::addr_of_mut!(BUF);let ib=ib();
  let ids=&ib[2*nv..2*nv+r];let f=&ib[2*nv+r..2*nv+r+3*k];let cls=&ib[2*nv+r+3*k..];let q=b[3*nv..].to_vec();let mut out=vec![0.0;3*r];
@@ -278,7 +278,7 @@ fn or1(v:f64)->f64{if v==0.0||v.is_nan(){1.0}else{v}}
 // ---- 이식 2단계: 면 노이즈 커널 (JS 2578~2584행의 fallback 식과 동일 순서) ----
 #[no_mangle] pub extern "C" fn hp_alloc_f64(n:usize)->*mut f64{let mut v=vec![0f64;n];let p=v.as_mut_ptr();std::mem::forget(v);p}
 #[no_mangle] pub extern "C" fn hp_free_f64(p:*mut f64,n:usize){if !p.is_null(){unsafe{drop(Vec::from_raw_parts(p,n,n))}}}
-extern "C" fn hp_face_noise(pc:*const f64,pf:*mut f64,pu:*mut f64,pj:*mut f64,n:usize,seed:i32){
+pub(crate) extern "C" fn hp_face_noise(pc:*const f64,pf:*mut f64,pu:*mut f64,pj:*mut f64,n:usize,seed:i32){
  let s=seed as u32;
  unsafe{for i in 0..n{
   let(x,y,z)=(*pc.add(i*3),*pc.add(i*3+1),*pc.add(i*3+2));
@@ -288,7 +288,7 @@ extern "C" fn hp_face_noise(pc:*const f64,pf:*mut f64,pu:*mut f64,pj:*mut f64,n:
  }}}
 
 // ---- 바람 정적 커널 (JS windStatic 2508행) ----
-extern "C" fn hp_wind_static_batch(pc:*const f64,pcs:*mut f64,psn:*mut f64,psp:*mut f64,n:usize,seed:i32){
+pub(crate) extern "C" fn hp_wind_static_batch(pc:*const f64,pcs:*mut f64,psn:*mut f64,psp:*mut f64,n:usize,seed:i32){
  let s=seed as u32;
  unsafe{for i in 0..n{
   let(x,y,z)=(*pc.add(i*3),*pc.add(i*3+1),*pc.add(i*3+2));
@@ -299,8 +299,8 @@ extern "C" fn hp_wind_static_batch(pc:*const f64,pcs:*mut f64,psn:*mut f64,psp:*
  }}}
 
 // ---- V8(fdlibm) 호환 sin/cos: |x| <= pi/4 커널 경로 (V8 Math.sin/cos와 비트 일치) ----
-fn fd_hi(x:f64)->i32{(x.to_bits()>>32) as i32}
-fn fd_ksin(x:f64,y:f64,iy:i32)->f64{
+pub(crate) fn fd_hi(x:f64)->i32{(x.to_bits()>>32) as i32}
+pub(crate) fn fd_ksin(x:f64,y:f64,iy:i32)->f64{
  const S1:f64=-1.66666666666666324348e-01;const S2:f64=8.33333333332248946124e-03;
  const S3:f64=-1.98412698298579493134e-04;const S4:f64=2.75573137070700676789e-06;
  const S5:f64=-2.50507602534068634195e-08;const S6:f64=1.58969099521155010221e-10;
@@ -309,7 +309,7 @@ fn fd_ksin(x:f64,y:f64,iy:i32)->f64{
  let z=x*x;let v=z*x;let r=S2+z*(S3+z*(S4+z*(S5+z*S6)));
  if iy==0 {x+v*(S1+z*r)} else {x-((z*(0.5*y-v*r)-y)-v*S1)}
 }
-fn fd_kcos(x:f64,y:f64)->f64{
+pub(crate) fn fd_kcos(x:f64,y:f64)->f64{
  const C1:f64=4.16666666666666019037e-02;const C2:f64=-1.38888888888741095749e-03;
  const C3:f64=2.48015872894767294178e-05;const C4:f64=-2.75573143513906633035e-07;
  const C5:f64=2.08757232129817482790e-09;const C6:f64=-1.13596475577881948265e-11;
@@ -322,9 +322,9 @@ fn fd_kcos(x:f64,y:f64)->f64{
   let hz=0.5*z-qx;let a=1.0-qx;a-(hz-(z*r-x*y))
  }
 }
-fn fd_sin(x:f64)->f64{let ix=fd_hi(x)&0x7fffffff;
+pub(crate) fn fd_sin(x:f64)->f64{let ix=fd_hi(x)&0x7fffffff;
  if ix<=0x3fe921fb {fd_ksin(x,0.0,0)} else {x.sin()}}
-fn fd_cos(x:f64)->f64{let ix=fd_hi(x)&0x7fffffff;
+pub(crate) fn fd_cos(x:f64)->f64{let ix=fd_hi(x)&0x7fffffff;
  if ix<=0x3fe921fb {fd_kcos(x,0.0)} else {x.cos()}}
 
 // ---- 공통 할당 헬퍼 (JS의 hp_alloc_*/hp_free_*) ----
@@ -339,7 +339,7 @@ alloc_pair!(hp_alloc_u8,hp_free_u8,u8);
 
 
 // ---- 초기 기후 반복 커널 (JS 2689~2723행) ----
-extern "C" fn hp_climate_firstpass(off:*const u32,edges:*const u32,weights:*const f64,swc:*const f64,capc:*const f64,k2c:*const f64,pf1:*const f64,pf2:*const f64,so:*const f32,h0:*const f32,order:*const i32,n:usize,nl:usize,mx:usize,sea:f64,mo:*mut f32,pr:*mut f32)->i32{
+pub(crate) extern "C" fn hp_climate_firstpass(off:*const u32,edges:*const u32,weights:*const f64,swc:*const f64,capc:*const f64,k2c:*const f64,pf1:*const f64,pf2:*const f64,so:*const f32,h0:*const f32,order:*const i32,n:usize,nl:usize,mx:usize,sea:f64,mo:*mut f32,pr:*mut f32)->i32{
  unsafe{
   let off=std::slice::from_raw_parts(off,n+1);
   let nb=|k:usize|*edges.add(k) as usize;
@@ -371,7 +371,7 @@ extern "C" fn hp_climate_firstpass(off:*const u32,edges:*const u32,weights:*cons
  }}
 
 // ---- 수증기 수송 반복 커널 (JS 2833~2863행, MoistureShaper.rainFrom 포함) ----
-extern "C" fn hp_climate_vapor(off:*const u32,edges:*const u32,weights:*const f64,swc:*const f64,capc:*const f64,k2c:*const f64,pf1:*const f64,pf2:*const f64,suby:*const f64,tw:*const f64,rho:*const f64,so:*const f32,lf:*const f32,h0:*const f32,order:*const i32,n:usize,nl:usize,mx:usize,sea:f64,subs_flag:i32,pr:*mut f32,hu:*mut f32,rcy:*mut f32)->i32{
+pub(crate) extern "C" fn hp_climate_vapor(off:*const u32,edges:*const u32,weights:*const f64,swc:*const f64,capc:*const f64,k2c:*const f64,pf1:*const f64,pf2:*const f64,suby:*const f64,tw:*const f64,rho:*const f64,so:*const f32,lf:*const f32,h0:*const f32,order:*const i32,n:usize,nl:usize,mx:usize,sea:f64,subs_flag:i32,pr:*mut f32,hu:*mut f32,rcy:*mut f32)->i32{
  unsafe{
   let off=std::slice::from_raw_parts(off,n+1);
   let nbj=|k:usize|*edges.add(k) as usize;

@@ -43,23 +43,23 @@
     getLayer:function(worldId,vs){activeWorld(worldId);return {view:vs.view,colors:computeLayer(vs,LAST.T)}},
     // 분포 그래프의 수치(곡선·중앙값·평균). 그릴 값이 없으면 null. range={lo,hi,sqrt}
     getDensity:function(worldId,key,range){if(LAST||worldId)activeWorld(worldId);var T=LAST&&LAST.T;if(!T||!T.vv)return null;if(key==='ss'&&!T.sst)return null;
-      T.kd=T.kd||{};var ck=key+'|'+LAST.config.G.wet+'|'+LAST.config.G.tmp;return T.kd[ck]||(T.kd[ck]=densityStats(T,key,range))},
+      T.kd=T.kd||{};var ck=key+'|'+LAST.config.G.wet+'|'+LAST.config.G.tmp;return T.kd[ck]||(T.kd[ck]=densityStats(LAST.config,T,key,range))},
     // 지도 한 장에 필요한 타일 값. 색은 vs 를 따르므로 그릴 때마다 새로 만듦
     getMapTiles:function(worldId,vs){activeWorld(worldId);var T=LAST.T,v=LAST.v,vf=LAST.vf,n=v.length,i,col=new Float64Array(3*n),lk=new Float64Array(n),off=[0],adj=[];
-      for(i=0;i<n;i++){var c=colOf(vs,T,i,v[i],vf[i]);col[3*i]=c[0];col[3*i+1]=c[1];col[3*i+2]=c[2];lk[i]=T.lk[i]?1:0;adj.push.apply(adj,T.bnb[i]);off.push(adj.length)}
+      for(i=0;i<n;i++){var c=colOf(LAST.config,vs,T,i,v[i],vf[i]);col[3*i]=c[0];col[3*i+1]=c[1];col[3*i+2]=c[2];lk[i]=T.lk[i]?1:0;adj.push.apply(adj,T.bnb[i]);off.push(adj.length)}
       return {col:col,kind:T.kind.slice(),lk:lk,ht:T.ht.slice(),off:off,adj:adj}},
     // 광선(globe 좌표)이 닿는 타일. 구에 먼저 맞춘 뒤 실제 지형 삼각형으로 다시 고름. 없으면 -1
     pickTile:function(worldId,o,d){activeWorld(worldId);this.preparePick(worldId);
-      var x=window.__hpRust,RT=LAST.RT,b=o[0]*d[0]+o[1]*d[1]+o[2]*d[2],oo=o[0]*o[0]+o[1]*o[1]+o[2]*o[2],r2= __C[1963],best=-1,it;
+      var x=window.__hpRust,RT=LAST.RT,b=o[0]*d[0]+o[1]*d[1]+o[2]*d[2],oo=o[0]*o[0]+o[1]*o[1]+o[2]*o[2],r2=LAST.config.C[1963],best=-1,it;
       // 구에 맞춘 타일의 높이로 반지름을 고쳐 다시 맞춤 (확대한 산에서 중요)
       for(it=0;it<3;it++){var ds=b*b-oo+r2;if(ds<0)break;var t=-b-Math.sqrt(ds),px=o[0]+d[0]*t,py=o[1]+d[1]*t,pz=o[2]+d[2]*t,len=Math.hypot(px,py,pz);
         best=x.hp_pick_walk(px/len,py/len,pz/len,best);
-        if(!RT)break;var rr=RT[best]*RT[best];if(Math.abs(rr-r2)< __C[1964])break;r2=rr}
+        if(!RT)break;var rr=RT[best]*RT[best];if(Math.abs(rr-r2)<LAST.config.C[1964])break;r2=rr}
       if(best<0||!LAST.CSf)return best;
-      var seen={},q=[best],cand=[best],h,hit=-1,bt= __C[1966],E=window.__hpE,self=this;seen[best]=1;
+      var seen={},q=[best],cand=[best],h,hit=-1,bt=LAST.config.C[1966],E=window.__hpE,self=this;seen[best]=1;
       for(h=0;h<2;h++){var nq=[];q.forEach(function(a){self.getNeighbors(worldId,a).forEach(function(y){if(!seen[y]){seen[y]=1;nq.push(y);cand.push(y)}})});q=nq}
       cand.forEach(function(id){var m=LAST.tp[id].length,mesh=self.getTileMesh(worldId,id,0),B=new Float64Array(E.memory.buffer,E.buf(),256),th;
-        B.set(o.concat(d,mesh.center,mesh.ring));th=E.ray_fan(m,__C[1965],bt);if(th<bt){bt=th;hit=id}});
+        B.set(o.concat(d,mesh.center,mesh.ring));th=E.ray_fan(m,LAST.config.C[1965],bt);if(th<bt){bt=th;hit=id}});
       return hit>=0?hit:best},
     // 타일 하나의 중심과 둘레 꼭짓점(지형 높이 반영). lift 는 표면 위로 띄우는 양
     getTileMesh:function(worldId,i,lift){activeWorld(worldId);var L=LAST,tp=L.tp[i],ring=[],k,r,d;if(lift===undefined)lift=.0005;
@@ -69,7 +69,7 @@
     renderMap:function(worldId,opt){activeWorld(worldId);var api=window.__hpRust,v=LAST.v,n=v.length,W=opt.width,H=opt.height,v3=new Float64Array(3*n),i,m=this.getMapTiles(worldId,opt.view);
       if(!api||!api.hp_map_image)throw new Error('hp_map_image: Rust 커널을 쓸 수 없음');
       for(i=0;i<n;i++)v3.set(v[i],3*i);
-      var ins=[v3,m.col,m.kind,m.lk,m.ht,m.off,m.adj,__C.slice(1979,2005)],ps=ins.map(function(a){return api.hp_alloc_f64(a.length||1)}),po=api.hp_alloc_u8(4*W*H);
+      var ins=[v3,m.col,m.kind,m.lk,m.ht,m.off,m.adj,LAST.config.C.slice(1979,2005)],ps=ins.map(function(a){return api.hp_alloc_f64(a.length||1)}),po=api.hp_alloc_u8(4*W*H);
       ins.forEach(function(a,k){new Float64Array(api.memory.buffer,ps[k],a.length).set(a)});
       api.hp_map_image.apply(null,ps.concat([opt.shade?1:0,opt.equirect?1:0,W,H,LAST.config.seed>>>0,m.adj.length,n,po]));
       var rgba=new Uint8ClampedArray(api.memory.buffer,po,4*W*H).slice();
@@ -93,13 +93,13 @@
     getTileInfo:function(worldId,i){activeWorld(worldId);var T=LAST.T,p=LAST.v[i],land=T.kind[i]>1&&!T.lk[i];
       var c=T.clm&&T.clm[i];
       return {tileId:i,
-        glacier:glacSea(T,i,p),
+        glacier:glacSea(LAST.config,T,i,p),
         river:T.kind[i]>1||T.lk[i]?readRiver(T,i):null,
-        lake:T.lk[i]?lakeSim(T,i):null,
-        temperature:{value:tempOf(T,i,p),warmest:c&&c.Tw>-90?c.Tw:null,coldest:c&&c.Tw>-90?c.Tc:null},
+        lake:T.lk[i]?lakeSim(LAST.config,T,i):null,
+        temperature:{value:tempOf(LAST.config,T,i,p),warmest:c&&c.Tw>-90?c.Tw:null,coldest:c&&c.Tw>-90?c.Tc:null},
         humidity:{value:humField(T)[i],recycled:T.rc?T.rc[i]:0},
-        rain:rainField(T)[i],
-        biome:land&&T.bio?readBiome(T,i,p):null}}
+        rain:rainField(LAST.config,T)[i],
+        biome:land&&T.bio?readBiome(LAST.config,T,i,p):null}}
   };
   var planetService=new PlanetService(planetBridge);
   // planet 쪽: 분포 그래프에 넣을 값 묶음
@@ -108,20 +108,20 @@
     var h,r;
     switch(key){
       case 'hh':return both(function(i){return T.ht[i]});
-      case 'hm':return [land(function(i){return elevM(T,T.ht[i])})];
+      case 'hm':return [land(function(i){return elevM(LAST.config,T,T.ht[i])})];
       case 'st':return both(function(i){return Math.abs(T.st[i])>=.01?T.st[i]:NaN});
       case 'wd':return both(function(i){var w=T.wd[i];return w?Math.hypot(w[0],w[1],w[2]):NaN});
       case 'cu':return [sea_(function(i){return T.cu[i]})];
       case 'ss':return [sea_(function(i){return T.sst[i]>-50?T.sst[i]:NaN})];
       case 'hu':h=humField(T);return both(function(i){return h[i]});
-      case 'rn':r=rainField(T);return both(function(i){return r[i]});
-      case 'bt':return [land(function(i){return climate(T,i,T.vv[i]).t})];
-      case 'bm':return [land(function(i){return climate(T,i,T.vv[i]).mi*100})];
+      case 'rn':r=rainField(LAST.config,T);return both(function(i){return r[i]});
+      case 'bt':return [land(function(i){return climate(LAST.config,T,i,T.vv[i]).t})];
+      case 'bm':return [land(function(i){return climate(LAST.config,T,i,T.vv[i]).mi*100})];
     }
     throw new Error('알 수 없는 분포: '+key)}
   // 범위·밀도 계산은 Rust(hp_density). 여기서는 값만 모아 넘긴다
-  function densityStats(T,key,o){var f=o.sqrt?Math.sqrt:function(x){return x},t=[],v=[],off=[0],ks=[];
+  function densityStats(cfg,T,key,o){var f=o.sqrt?Math.sqrt:function(x){return x},t=[],v=[],off=[0],ks=[];
     densityValues(T,key).forEach(function(a,k){if(!a.length)return;a.forEach(function(x){v.push(x);t.push(f(x))});off.push(v.length);ks.push(k)});
     if(!ks.length)return null;
-    var R=rustF64('hp_density',[t,v,off],4+162*ks.length,function(fn,p,out){fn(p[0],p[1],p[2],ks.length,o.lo!=null?f(o.lo):NaN,o.hi!=null?f(o.hi):NaN,__C[1924],__C[1925],__C[1926],out)});
+    var R=rustF64('hp_density',[t,v,off],4+162*ks.length,function(fn,p,out){fn(p[0],p[1],p[2],ks.length,o.lo!=null?f(o.lo):NaN,o.hi!=null?f(o.hi):NaN,cfg.C[1924],cfg.C[1925],cfg.C[1926],out)});
     return {lo:R[0],hi:R[1],bw:R[2],ym:R[3],sets:ks.map(function(k,n){var at=4+162*n;return {k:k,d:R.slice(at,at+160),med:R[at+160],mean:R[at+161]}})}}

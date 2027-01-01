@@ -5,15 +5,15 @@
   function txOn(vs){return vs.view==='terr'}
   function smoothView(vs){return vs.view==='temp'||vs.view==='wet'||vs.view==='rain'}
   function txDom(T,t){return T.lk[t]?2:(T.kind[t]>=2?1:0)}
-  function txClsAll(T,n){var I=new Float64Array(9*n),i,o,d,c,api=window.__hpRust,V=null;
+  function txClsAll(cfg,T,n){var I=new Float64Array(9*n),i,o,d,c,api=window.__hpRust,V=null;
     // 기후 저장소는 한 번만 선택하고, 타일마다 Rust 를 부르지 않고 바로 읽음
     if(T.clm&&api.hp_climate_select(T.clm.hpId))V=new Float64Array(api.memory.buffer,api.hp_climate_ptr(),48*n);
     for(i=0;i<n;i++){o=9*i;I[o]=T.bio?T.bio[i]:-1;I[o+1]=T.lk[i]?1:0;I[o+2]=T.kind[i];I[o+3]=T.dl&&T.dl[i]?1:0;I[o+4]=T.vo&&T.vo[i]?1:0;
       d=T.clm&&Object.getOwnPropertyDescriptor(T.clm,i);if(!d)continue;
       if(d.get&&V){I[o+5]=1;I[o+6]=V[48*i+4];I[o+7]=V[48*i];I[o+8]=V[48*i+13]}else{c=T.clm[i];if(c){I[o+5]=1;I[o+6]=c.Tw;I[o+7]=c.m;I[o+8]=c.rl}}}
-    return rustF64('hp_tex_class',[I,__C.slice(1903,1908).concat(TXB)],n,function(f,p,o){f(p[0],p[1],n,o)})}
+    return rustF64('hp_tex_class',[I,cfg.C.slice(1903,1908).concat(TXB)],n,function(f,p,o){f(p[0],p[1],n,o)})}
   // every tile corner takes the mean colour of the like tiles (land / sea / lake) that meet there, so biomes fade into each other instead of changing at the hex edge
-  function smoothRing(col,nv,rs,tp,f,T,shore){return window.__hpRing(col,nv,rs,tp,f,function(t){return txDom(T,t)},shore)}
+  function smoothRing(cfg,col,nv,rs,tp,f,T,shore){return window.__hpRing(col,nv,rs,tp,f,function(t){return txDom(T,t)},shore,cfg.C)}
   // texture weights per vertex (8 classes in two vec4): a tile centre is pure, a corner is the mix of the textured tiles around it
   function txWeights(nt,n,K,rs,order,f){var api=window.__hpRust,m=f.length,c=rs[n],i,mem;
     var pk=api.hp_alloc_u8(n),pr=api.hp_alloc_u32(n+1),po=api.hp_alloc_u32(c),pf=api.hp_alloc_u32(3*m),pa=api.hp_alloc_u8(4*nt),pb=api.hp_alloc_u8(4*nt),pl=api.hp_alloc_u8(nt);
@@ -30,7 +30,7 @@
       s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aWa,aWb;attribute float aWl;varying float vWl;varying vec4 vWa,vWb;varying vec3 vTp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWa=aWa;vWb=aWb;vWl=aWl;vTp=position;');
       s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+WNF+'varying float vWl;varying vec4 vWa,vWb;varying vec3 vTp;uniform float uOn,uS,uA;uniform sampler2D uT0,uT1,uT2,uT3,uT4,uT5,uT6,uT7;\nconst mat3 TXR=mat3(vec3(0.81063,0.51453,-0.27955),vec3(-0.45636,0.85425,0.24897),vec3(0.36691,-0.07425,0.92729));').replace('#include <color_fragment>','#include <color_fragment>\n'+TXF)};
     return m}
-  function colOf(vs,T,i,p,fs){var k=vs.view;return k==='belt'?(T.ob&&T.ob[i]>.008?mx(hex(0xffe08a),hex(0xd9381e),Math.min(1,T.ob[i]/.09)):hex(T.kind[i]<2?0x1f3f57:0x77776f)):k==='crust'?(T.cs&&T.cs[i]?hex(0xffe28a):(T.cc&&T.cc[i]>=0?crustCellColor(T.pl[i],T.cc[i]):hex(0x245b83))):(vs.showPent&&fs.length===5)?C.pent:(k==='plate'?plateCol(T.pl[i]):k==='plateType'?(T.world.plates[T.pl[i]].c?hex(0xd6a84b):hex(0x287fb8)):k==='wet'?humCol(T,i):k==='rain'?rainMapCol(T,i):k==='cur'?curBase(T,i):k==='wind'?windBase(T,i):k==='bio'?(vs.env?envCol(vs.env,T,i,p):eco(T,i,bioCol(T,i,p))):k==='stress'?(T.vo&&T.vo[i]?hex(T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a):stressTile(T,i)):k==='temp'?tempCol(T,i,p):k==='heat'?rampTile(T,'ht',i,function(k){return Math.max(0,Math.min(1,T.ht[k]))},HS,false):tileCol(T,i,p));}
+  function colOf(cfg,vs,T,i,p,fs){var k=vs.view;return k==='belt'?(T.ob&&T.ob[i]>.008?mx(hex(0xffe08a),hex(0xd9381e),Math.min(1,T.ob[i]/.09)):hex(T.kind[i]<2?0x1f3f57:0x77776f)):k==='crust'?(T.cs&&T.cs[i]?hex(0xffe28a):(T.cc&&T.cc[i]>=0?crustCellColor(T.pl[i],T.cc[i]):hex(0x245b83))):(vs.showPent&&fs.length===5)?C.pent:(k==='plate'?plateCol(T.pl[i]):k==='plateType'?(T.world.plates[T.pl[i]].c?hex(0xd6a84b):hex(0x287fb8)):k==='wet'?humCol(T,i):k==='rain'?rainMapCol(cfg,T,i):k==='cur'?curBase(T,i):k==='wind'?windBase(T,i):k==='bio'?(vs.env?envCol(cfg,vs.env,T,i,p):eco(T,i,bioCol(cfg,T,i,p))):k==='stress'?(T.vo&&T.vo[i]?hex(T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a):stressTile(T,i)):k==='temp'?tempCol(cfg,T,i,p):k==='heat'?rampTile(T,'ht',i,function(k){return Math.max(0,Math.min(1,T.ht[k]))},HS,false):tileCol(cfg,T,i,p));}
 
   // ---------- density plots: smoothed histogram (Gaussian kernel on 160 bins) of the value an overlay shows, land and sea as separate curves (each integrates to 1) ----------
   function kdeVals(T,pred,fn){var a=[],i,n=T.vv.length,x;for(i=0;i<n;i++)if(pred(i)){x=fn(i);if(isFinite(x))a.push(x)}return a}
@@ -56,9 +56,9 @@
     +kdePlot('hm','육지 해발고도','m',L1,{lo:0,mark:[[200,'구릉'],[700,'고지'],[2000,'산악'],[4500,'설봉']]})}
   // v29: five land classes by elevation (m), measured per crust cell
   var LC5=[['평야',200,'#8fbf6a'],['구릉',700,'#c9c36a'],['고지',2000,'#c9955a'],['산악',4500,'#9a8578'],['고산 설봉', __C[1928],'#eef3f7']];
-  function lc5(T,i){var m=elevM(T,T.ht[i]),k=0;while(m>=LC5[k][1])k++;return k}
+  function lc5(T,i){var m=elevM(LAST.config,T,T.ht[i]),k=0;while(m>=LC5[k][1])k++;return k}
   function landDist(T){var n=T.vv.length,I=new Float64Array(3*n),i,ids=0;
-    for(i=0;i<n;i++){var land=!(T.kind[i]<2||T.lk[i]),id=T.ln?T.ln[i]:-1;if(id+1>ids)ids=id+1;I.set([land?elevM(T,T.ht[i]):0,land?1:0,id],3*i)}
+    for(i=0;i<n;i++){var land=!(T.kind[i]<2||T.lk[i]),id=T.ln?T.ln[i]:-1;if(id+1>ids)ids=id+1;I.set([land?elevM(LAST.config,T,T.ht[i]):0,land?1:0,id],3*i)}
     var C=rustF64('hp_land_dist',[I,LC5.map(function(q){return q[1]})],5*(ids+1),function(f,p,o){f(p[0],n,p[1],ids,o)}),all={n:0,c:[0,0,0,0,0]},lands=[];
     for(var q=0;q<=ids;q++){var id2=q<ids?q:-1,c=Array.from(C.subarray(5*(id2+1),5*(id2+1)+5)),sum=c.reduce(function(a,b){return a+b},0);
       all.n+=sum;c.forEach(function(x,k){all.c[k]+=x});

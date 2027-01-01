@@ -6,9 +6,9 @@
     function code(c){return Math.round(c[0]*255)*65536+Math.round(c[1]*255)*256+Math.round(c[2]*255)}
     var F,lake=[code(P.lake),2,0,0];
     if(k==='wet'){load(HUMS,null,true);F=humField(T);return function(i){return T.lk[i]?lake:[Math.max(0,Math.min(1.25,F[i])),0,0,T.kind[i]<2?.4:0]}}
-    if(k==='rain'){load(RAINS,null,true);F=rainField(T);return function(i){var sea=T.kind[i]<2;return T.lk[i]?lake:[Math.max(0,Math.min(4500,F[i])),0,sea?.25:0,sea?.62:0]}}
+    if(k==='rain'){load(RAINS,null,true);F=rainField(LAST.config,T);return function(i){var sea=T.kind[i]<2;return T.lk[i]?lake:[Math.max(0,Math.min(4500,F[i])),0,sea?.25:0,sea?.62:0]}}
     if(k==='stress'){load(stressStops(false),stressStops(true),false);return function(i){return T.vo&&T.vo[i]?[T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a,2,0,0]:[Math.min(1,Math.abs(T.st[i])/.7),T.st[i]<0?1:0,0,0]}}
-    if(k==='temp'){load(TMPS,null,true);return function(i){return [tempOf(T,i,T.vv[i]),0,0,tempSea(T,i)?.1:0]}}
+    if(k==='temp'){load(TMPS,null,true);return function(i){return [tempOf(LAST.config,T,i,T.vv[i]),0,0,tempSea(T,i)?.1:0]}}
     load(HS,null,false);return function(i){return [Math.max(0,Math.min(1,T.ht[i])),0,0,0]}
   }
   // 화면 쪽: 받은 색 배열을 GPU 버퍼에 반영만 한다 (위치·인덱스·법선은 건드리지 않음)
@@ -25,15 +25,15 @@
     var p=E.paint_in(n,w),r=E.paint_rs(n),P=new Float32Array(E.memory.buffer,p,n*w),R=new Uint32Array(E.memory.buffer,r,n+1);R.set(rs.subarray?rs.subarray(0,n+1):rs.slice(0,n+1));
     // 기본 지형 화면: Rust 가 만든 타일 색 배열을 통째로 넘긴다 (타일마다 배열을 만들지 않음)
     var plain=!hit&&mode===0&&!pent&&k==='terr';
-    if(plain){tileCol(T,0);P.set(T.tcol.subarray?T.tcol.subarray(0,3*n):T.tcol.slice(0,3*n))}
+    if(plain){tileCol(LAST.config,T,0);P.set(T.tcol.subarray?T.tcol.subarray(0,3*n):T.tcol.slice(0,3*n))}
     else for(i=0;i<n;i++){
       if(mode===1){P[2*i]=T.ob?T.ob[i]:0;P[2*i+1]=T.kind[i]}else if(mode===2)P[i]=T.pl[i];else if(mode===3)P[i]=T.world.plates[T.pl[i]].c?1:0;
       else if(mode===4)P.set(rv(i),4*i);
-      else if(!hit){c=colOf(vs,T,i,v[i],vf[i]);P[3*i]=c[0];P[3*i+1]=c[1];P[3*i+2]=c[2]}}
+      else if(!hit){c=colOf(LAST.config,vs,T,i,v[i],vf[i]);P[3*i]=c[0];P[3*i+1]=c[1];P[3*i+2]=c[2]}}
     // colOf 가 WASM 메모리를 쓸 수 있으므로 결과는 paint 뒤에 새로 읽는다
     var at=E.paint(mode,n),a=new Uint8Array(E.memory.buffer,at,3*(n+rs[n])).slice();
     if(hit)a.set(hit);
     if(hit)for(i=0;i<n;i++)for(j=rs[i];j<rs[i+1];j++){o=(n+j)*3;a[o]=a[i*3];a[o+1]=a[i*3+1];a[o+2]=a[i*3+2]}
     if(id&&!hit)cache[id]=a.slice(0,v.length*3);
-    if(txOn(vs)||smoothView(vs))smoothRing(a,v.length,rs,LAST.tp,LAST.f,T,txOn(vs));
+    if(txOn(vs)||smoothView(vs))smoothRing(LAST.config,a,v.length,rs,LAST.tp,LAST.f,T,txOn(vs));
     return a}

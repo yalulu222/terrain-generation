@@ -1,16 +1,16 @@
   // ---------- map options: 0 / 1 (default) / 2 ----------
-  var G={sea: __C[0],mt:1,np:12,tmp:0,wet:1,eqh: __C[1]},MSF=1,CRUST_CELLS=180,CRUST_CORES=2,CRUST_MODE=1,CRUST_SHAPE=50,pending=false;   // LK: share of the v34 crust-thickness effect on mountain width/strength that is kept (0 = v33 fixed values, 1 = full v34)
+  var G={sea: __C[0],mt:1,np:12,tmp:0,wet:1,eqh: __C[1]},CRUST_CELLS=180,CRUST_CORES=2,CRUST_MODE=1,CRUST_SHAPE=50,pending=false;   // LK: share of the v34 crust-thickness effect on mountain width/strength that is kept (0 = v33 fixed values, 1 = full v34)
   // WorldConfig: 빌드 시점의 설정 사본. 생성·조회·색 코드는 화면 설정 대신 이것만 읽는다
   // 고급 설정(DV, CHG)과 상수(__C)도 여기에 복사. 화면 전용 색·선 상수만 __C 를 직접 읽음
-  function makeWorldConfig(){return {level:level,seed:seed,erode:erode,jit:jit,G:Object.assign({},G),CRUST_CELLS:CRUST_CELLS,CRUST_CORES:CRUST_CORES,CRUST_MODE:CRUST_MODE,CRUST_SHAPE:CRUST_SHAPE,oldClimate:/oldclim/.test(location.href),DV:Object.assign({},DV),CHG:Object.assign({},CHG),C:__C.slice()}}
+  function makeWorldConfig(){return {level:level,seed:seed,erode:erode,jit:jit,G:Object.assign({},G),CRUST_CELLS:CRUST_CELLS,CRUST_CORES:CRUST_CORES,CRUST_MODE:CRUST_MODE,CRUST_SHAPE:CRUST_SHAPE,oldClimate:/oldclim/.test(location.href),fingerprint:/[?&#]fp\b/.test(location.href),DV:Object.assign({},DV),CHG:Object.assign({},CHG),C:__C.slice()}}
   var WC=makeWorldConfig();
   // ViewState: UI 의 한 시점 사본. 메시·색·지도 계산은 UI 대신 이 값(vs)을 인자로 받는다
   var NO_RIVER=['plate','plateType','crust','heat','temp','stress','wet','rain','wind','cur'];
   function makeViewState(){var k=UI.view;return Object.freeze({view:k,env:UI.env,showPent:UI.showPent,
     relief:UI.relief&&k!=='wind'&&k!=='cur'&&k!=='crust',river:UI.showRiv&&NO_RIVER.indexOf(k)<0,flow:UI.showFlow})}
-  function TMPO(){return WC.G.tmp/75}
-  function WETO(){return (WC.G.wet-1)* __C[2]}
-  function gkey(){return [WC.G.sea.toFixed(2),WC.G.mt.toFixed(2),WC.G.np,WC.G.tmp,WC.G.wet.toFixed(2),WC.CRUST_CELLS,WC.CRUST_CORES,WC.CRUST_MODE,WC.CRUST_SHAPE,WC.G.eqh.toFixed(2),JSON.stringify(WC.DV),JSON.stringify(WC.CHG)].join('|')}
+  function TMPO(cfg){return cfg.G.tmp/75}
+  function WETO(cfg){return (cfg.G.wet-1)* cfg.C[2]}
+  function gkey(cfg){return [cfg.G.sea.toFixed(2),cfg.G.mt.toFixed(2),cfg.G.np,cfg.G.tmp,cfg.G.wet.toFixed(2),cfg.CRUST_CELLS,cfg.CRUST_CORES,cfg.CRUST_MODE,cfg.CRUST_SHAPE,cfg.G.eqh.toFixed(2),JSON.stringify(cfg.DV),JSON.stringify(cfg.CHG)].join('|')}
   
   
   
@@ -58,7 +58,11 @@
   var WORLD_SEQ=0;   // 월드 데이터(sea, depthK, plates)는 전역이 아니라 T.world 에 있다
   function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
   
-  function plateCol(q){var c=new THREE.Color().setHSL((q*.618)%1,.55,.55);return [c.r,c.g,c.b]}
+  // THREE.Color().setHSL 과 같은 계산 (색 계산이 THREE 에 의존하지 않게)
+  function hslRgb(h,s,l){h=((h%1)+1)%1;s=Math.max(0,Math.min(1,s));l=Math.max(0,Math.min(1,l));if(s===0)return [l,l,l];
+    var p=l<=.5?l*(1+s):l+s-l*s,q=2*l-p;function f(t){if(t<0)t+=1;if(t>1)t-=1;return t<1/6?q+(p-q)*6*t:t<1/2?p:t<2/3?q+(p-q)*6*(2/3-t):q}
+    return [f(h+1/3),f(h),f(h-1/3)]}
+  function plateCol(q){return hslRgb((q*.618)%1,.55,.55)}
   
   var KN=['심해','얕은 바다','평지','구릉','산악','고산 설봉'];
   var HS=[[0, __C[19]],[ __C[20], __C[21]],[ __C[22],0x2aa6c4],[ __C[23],0x3cb878],[ __C[24], __C[25]],[ __C[26], __C[27]],[1,0xffffff]].map(function(s){return [s[0],hex(s[1])]});

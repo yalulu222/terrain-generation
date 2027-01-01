@@ -13,11 +13,11 @@
       call(api[name],ps,o);return new Float64Array(api.memory.buffer,o,outLen).slice();
     }finally{ps.forEach(function(p,i){api.hp_free_f64(p,inputs[i].length||1)});api.hp_free_f64(o,outLen||1)}
   }
-  function ebmSolve(){
-    var r=rustF64('hp_ebm_solve',[WC.C.slice(1437,1447)],120,function(f,p,o){f(p[0],o)});
+  function ebmSolve(cfg){
+    var r=rustF64('hp_ebm_solve',[cfg.C.slice(1437,1447)],120,function(f,p,o){f(p[0],o)});
     return {xs:r.subarray(0,60),T:r.subarray(60)}}
-  function zonalT(y){if(!EBM)EBM=ebmSolve();var x=Math.min(1,Math.abs(y)),X=EBM.xs,T=EBM.T,M=X.length,j,u;
-    if(x<=X[0])return T[0]+WC.G.tmp;if(x>=X[M-1])return T[M-1]+WC.G.tmp;j=Math.min(M-1,Math.max(1,Math.ceil(x*M- WC.C[1447])));u=(x-X[j-1])/(X[j]-X[j-1]);return T[j-1]+(T[j]-T[j-1])*u+WC.G.tmp}
+  function zonalT(cfg,y){if(!EBM)EBM=ebmSolve(cfg);var x=Math.min(1,Math.abs(y)),X=EBM.xs,T=EBM.T,M=X.length,j,u;
+    if(x<=X[0])return T[0]+cfg.G.tmp;if(x>=X[M-1])return T[M-1]+cfg.G.tmp;j=Math.min(M-1,Math.max(1,Math.ceil(x*M- cfg.C[1447])));u=(x-X[j-1])/(X[j]-X[j-1]);return T[j-1]+(T[j]-T[j-1])*u+cfg.G.tmp}
   // sea surface: the zonal mean, shifted by what the currents carry (a western boundary current brings several K of warmth poleward, an eastern one cold water equatorward).
   // Ice-free sea cannot be colder than its freezing point (-1.8C), and the tropical sea saturates just under 30C (evaporation and cloud brake any further warming).
   
@@ -49,8 +49,10 @@
   }catch(x){console.warn('[hp L3400]',x)}}
   
   // 포팅 비교용 지문: 주소에 fp 가 있을 때만 결과 배열의 해시를 화면에 보여 줌
-  function fingerprint(T){var out=['seed='+WC.seed+' level='+WC.level];Object.keys(T||{}).sort().forEach(function(k){var a=T[k];if(!a||typeof a!=='object')return;
+  function fingerprint(cfg,T){var out=['seed='+cfg.seed+' level='+cfg.level];Object.keys(T||{}).sort().forEach(function(k){var a=T[k];if(!a||typeof a!=='object')return;
     var str;try{str=ArrayBuffer.isView(a)?Array.prototype.join.call(a,','):JSON.stringify(a,function(q,v){return v instanceof Float64Array&&v.length===3||/^(nbr|bnb)$/.test(k)&&ArrayBuffer.isView(v)?Array.from(v):v})}catch(e){return}
     var h=2166136261,i;for(i=0;i<str.length;i++)h=Math.imul(h^str.charCodeAt(i),16777619);out.push(k+' '+(a.length===undefined?'-':a.length)+' '+(h>>>0).toString(16))});
+    return out.join('\n')}
+  function showFingerprint(text){
     var el=document.getElementById('hp-fp');if(!el){el=document.createElement('textarea');el.id='hp-fp';el.readOnly=true;el.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;height:40vh;z-index:99999;font:12px monospace';el.onclick=function(){el.select()};document.body.appendChild(el)}
-    el.value=out.join('\n')}
+    el.value=text}

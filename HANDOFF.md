@@ -78,3 +78,10 @@ export PATH=/usr/lib/rust-1.97/bin:$PATH
 - P0-4 추가: 타일 고르기·선택 메시·지도 픽셀·지도 강을 PlanetService 로 이전 (`pickTile`, `getTileMesh`, `renderMap`, `getMapRivers`, 검사 `tools/check-pick-map.js`). 남음: `riverTris`·`riverRibbon`·`meshBuffers` 이후의 메시 조립, 범례·분포의 `LAST` 직접 참조
 - P0-4 추가: 메시 조립을 `buildMeshData()` 로 분리 (`presentWorld` 는 THREE 객체·DOM 만), 검사 `tools/check-mesh.js`. 남음: `buildMeshData` 의 화면 상태 인자화, `recolor` 의 `computeLayer` 전역 읽기, 서비스 비동기화 → Worker
 - 미확인: 192단계 해시(`check-scenarios.js --all`), 실제 브라우저 화면
+
+## worldId 리팩터링 (리팩터링 계획 2번, 2027-01-01)
+- `main` 에 적용 완료 (커밋 6c4acea).
+- 내용: `WORLD` → `PlateStageCache`, 월드 조회는 첫 인자로 `worldId`, 이전 ID 는 `STALE_WORLD` 예외. 상주 월드 1개, `LAST` 는 활성 월드의 화면 참조.
+- 여러 월드 동시 보관은 미구현 (WASM 저장소가 하나).
+- 남음: 조회 쪽의 `WC`·`__C` 전역 읽기, WASM `static mut`.
+- 미확인: 브라우저 화면, 192단계 해시, `PlateStageCache` 적중 시 이전 최종 `sea` 가 다음 생성 입력이 되는지(실행 순서 의존 가능성).

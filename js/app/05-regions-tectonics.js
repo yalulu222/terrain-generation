@@ -1,9 +1,9 @@
   // ---------- sea regions: oceans / seas / gulfs ----------
   // distance-from-coast watershed: every sea tile floods downhill from the open-water peaks; basins whose divide is shallow are merged, so narrow straits and necks stay as borders
   // 바다·대륙 분류와 이름은 Rust hp_maps 가 계산
-  function nameMaps(T){var nb=T.bnb,n=nb.length,off=[0],adj=[],ac=new Float64Array(n),i,len=0;
+  function nameMaps(cfg,T){var nb=T.bnb,n=nb.length,off=[0],adj=[],ac=new Float64Array(n),i,len=0;
     for(i=0;i<n;i++){adj.push.apply(adj,nb[i]);off.push(adj.length);ac[i]=T.ac&&T.ac[i]>=0?T.ac[i]:-1}
-    var R=rustF64('hp_maps',[off,adj,T.kind,ac,WC.C],3*n,function(fn,p,o){len=fn(p[0],p[1],p[2],p[3],p[4],WC.C.length,WC.seed,WC.level,adj.length,n,o)});
+    var R=rustF64('hp_maps',[off,adj,T.kind,ac,cfg.C],3*n,function(fn,p,o){len=fn(p[0],p[1],p[2],p[3],p[4],cfg.C.length,cfg.seed,cfg.level,adj.length,n,o)});
     var api=window.__hpRust,J=JSON.parse(new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.hp_maps_ptr(),len).slice()));
     T.sr=window.__hpOwn(new Int16Array(R.subarray(0,n)));T.sd=window.__hpOwn(new Int16Array(R.subarray(n,2*n)));T.ln=window.__hpOwn(new Int16Array(R.subarray(2*n)));T.sinfo=window.__hpRecords(J.sinfo);T.linfo=window.__hpRecords(J.linfo)}
   
@@ -90,17 +90,17 @@
   // Coarse-to-fine terrain: global low-frequency relief is evaluated on a half-resolution icosphere.
   // High-frequency FBM bands are restored analytically on every fine corner; tectonic/crust margins
   // transition smoothly to exact field() evaluation. Categorical plate and crust labels stay exact.
-  function terrainCoarseLevel(){return Math.min(WC.level,Math.max(16,Math.round(WC.level/2)))}
+  function terrainCoarseLevel(cfg){return Math.min(cfg.level,Math.max(16,Math.round(cfg.level/2)))}
   
   // The fine and coarse icospheres are generated from the same 20 base faces and the
   // same triangular row order. For every fine face, calculate its parent coarse face
   // and barycentric weights directly. No spatial hashing, nearest-vertex scan, or
   // per-tile triangle solve is needed during terrain generation.
   ;
-  function refreshFieldLattice(W){
-    var F=terrainCoarseLevel();if(W.coarse&&W.coarse.F===F)return W.coarse;
+  function refreshFieldLattice(cfg,W){
+    var F=terrainCoarseLevel(cfg);if(W.coarse&&W.coarse.F===F)return W.coarse;
     RF.W=null;
-    var r=rustF64('hp_world_lattice',[[MSF,WC.DV.riftD,WC.DV.riftW,WC.G.sea,WC.C[1205],WC.C[1206]]],4,function(f,p,o){f(F,W.m,W.pa.length,WC.seed>>>0,p[0],o)});
+    var r=rustF64('hp_world_lattice',[[cfg.G.mt,cfg.DV.riftD,cfg.DV.riftW,cfg.G.sea,cfg.C[1205],cfg.C[1206]]],4,function(f,p,o){f(F,W.m,W.pa.length,cfg.seed>>>0,p[0],o)});
     W.sea=r[0];W.sr=r[1];W.lo=r[2];W.hi=r[3];
     return W.coarse={F:F};
   }

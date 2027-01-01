@@ -10,7 +10,7 @@ const html=fs.readFileSync(dir+'/index.html','utf8');
 const src=[...html.matchAll(/<script[^>]*src="([^"?]+)/g)].map(m=>m[1]).filter(s=>!/ui\//.test(s));
 const parts=JSON.parse(fs.readFileSync(dir+'/js/app.js','utf8').match(/parts=(\[[^\]]+\])/)[1]);
 const t0=performance.now();let cur;
-try{for(const s of src){cur=s;const code=s==='js/app.js'?parts.map(n=>fs.readFileSync(`${dir}/js/app/${n}.js`,'utf8')).join('').replace('buildSeaLabels(T,v);','buildSeaLabels(T,v);window.__T=T;window.__ev=function(c){return eval(c)};window.__rl=function(T,i){return riverText(T,i,readRiver(T,i))};'):fs.readFileSync(dir+'/'+s,'utf8');vm.runInContext(code,c,{filename:s})}}catch(e){console.log('stop at',cur,String(e.stack).slice(0,600))}
+try{for(const s of src){cur=s;const code=s==='js/app.js'?parts.map(n=>fs.readFileSync(`${dir}/js/app/${n}.js`,'utf8')).join('').replace('var W=generateWorld(cfg);','var W=generateWorld(cfg);window.__T=W.T;window.__ev=function(c){return eval(c)};window.__rl=function(T,i){return riverText(T,i,readRiver(T,i))};'):fs.readFileSync(dir+'/'+s,'utf8');vm.runInContext(code,c,{filename:s})}}catch(e){console.log('stop at',cur,String(e.stack).slice(0,600))}
 process.on('exit',()=>{
 console.log('total',(performance.now()-t0).toFixed(0),'ms; wasm',Object.values(T).reduce((a,b)=>a+b,0).toFixed(0));
 const S=c.__hpStat;console.log(S?'hash '+require('crypto').createHash('md5').update(Buffer.from(S.ht.buffer,S.ht.byteOffset,S.ht.byteLength)).update(Buffer.from(S.st.buffer,S.st.byteOffset,S.st.byteLength)).update(Buffer.from(S.ob.buffer,S.ob.byteOffset,S.ob.byteLength)).update(String(S.sea)).digest('hex'):'생성 실패');

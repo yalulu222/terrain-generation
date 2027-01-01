@@ -6,7 +6,8 @@ process.argv=[process.argv[0],path.join(__dirname,'gen-node.js'),root];
 const c=require('./gen-node.js');
 process.removeAllListeners('exit');
 process.once('beforeExit',()=>{
-  const got={bioLegend:c.__ev('bioLegend()'),reportHtml:c.__ev('reportHtml()'),denLand:c.__ev('denLand()')};
+  const q=(fn,get)=>c.__ev(fn+'(planetService.'+get+'(planetService.getWorldId()))');
+  const got={bioLegend:q('bioLegend','getBiomeStats'),reportHtml:q('reportHtml','getClimateReport'),denLand:q('denLand','getLandStats')};
   for(const[k,v]of Object.entries(got))if(typeof v!=='string'||!v.startsWith('<')||/NaN|undefined/.test(v)){console.error(k,'출력이 이상함');process.exit(1)}
   if(update){fs.writeFileSync(base,JSON.stringify(got,null,1)+'\n');console.log('기준 저장');return}
   const want=JSON.parse(fs.readFileSync(base,'utf8')),bad=Object.keys(got).filter(k=>got[k]!==want[k]);

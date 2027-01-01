@@ -12,10 +12,10 @@
     load(HS,null,false);return function(i){return [Math.max(0,Math.min(1,T.ht[i])),0,0,0]}
   }
   // 화면 쪽: 받은 색 배열을 GPU 버퍼에 반영만 한다 (위치·인덱스·법선은 건드리지 않음)
-  function recolor(){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array;
-    a.set(planetService.getLayer(planetService.getWorldId(),makeViewState()).colors);g.needsUpdate=true;
+  function recolor(vs){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array;
+    var L=planetService.getLayer(planetService.getWorldId(),vs);a.set(L.colors);g.needsUpdate=true;
     if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
-    }
+    return L}
   // planet 쪽: vs 화면의 정점 색을 새 배열(WASM 메모리와 무관)로 만든다
   function computeLayer(vs,T){var k=vs.view,rs=LAST.ringStart,v=LAST.v,vf=LAST.vf,i,j,o,c;
     // 타일 색만 저장(꼭짓점 색은 여기서 다시 만듦). 새로 빌드하면 LAST 와 함께 버려짐

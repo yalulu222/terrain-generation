@@ -24,7 +24,7 @@
     if(rem.length===1){var q=ptr[rem[0]];lx=q.x;ly=q.y;drag=true;vx=vy=0;return} // pinch ended: keep rotating with the remaining finger, no jump
     drag=false;if(rem.length>0)return;
     if(performance.now()-lt>90)vx=vy=0;
-    if(e.type==='pointercancel'||multi||!had||!LAST||Math.hypot(e.clientX-sx,e.clientY-sy)>10)return;
+    if(e.type==='pointercancel'||multi||!had||!SCR||Math.hypot(e.clientX-sx,e.clientY-sy)>10)return;
     var r=stage.getBoundingClientRect(),m=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();
     if(!(window.__rsRay&&window.__rsRay(m.x,m.y,rc.ray)))rc.setFromCamera(m,cam);var ti=rayTile(rc.ray);if(ti>=0)pick(ti);else clearSel()}
   ['sel'].forEach(function(id){var el=document.getElementById(id);['pointerdown','pointerup','click','wheel','touchstart','touchmove'].forEach(function(t){el.addEventListener(t,function(ev){ev.stopPropagation()},{passive:true})})});stage.addEventListener('pointerdown',function(ev){if(ev.target.closest&&ev.target.closest('details'))ev.stopImmediatePropagation()},true);stage.addEventListener('pointerup',pend);stage.addEventListener('pointercancel',pend);
@@ -34,7 +34,7 @@
 
   // ---------- tile picking: 광선을 globe 좌표로 바꾸는 일만 화면에서 하고, 고르기는 PlanetService 가 한다 ----------
   function eBuf(){var e=window.__hpE;return new Float64Array(e.memory.buffer,e.buf(),256)}
-  function rayTile(ry){if(!LAST)return -1;globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv);
+  function rayTile(ry){if(!SCR)return -1;globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv);
     return planetService.pickTile(planetService.getWorldId(),[o.x,o.y,o.z],[d.x,d.y,d.z])}
   function dropSel(){if(hl){globe.remove(hl);hl.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hl=null}}
   // yellow fan + outline lifted a hair above the very same triangles the terrain is made of
@@ -45,7 +45,7 @@
     grp.add(new THREE.Mesh(g2,new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));
     grp.add(new THREE.LineLoop(g1,new THREE.LineBasicMaterial({color:0xffd23f})));return grp}
   function pick(i){selI=i;var T=planetService.getWorldSnapshot(planetService.getWorldId()),q=planetService.getTileInfo(planetService.getWorldId(),i);
-    collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[lc5(T,i)][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((T.world.sea-T.ht[i])*T.world.depthK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-T.world.sea- __C[1967])/(1-T.world.sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(T.pent[i]?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(T.plates[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(UI.view==='cur'&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(UI.view==='temp'?'<br>'+tempInfo(T,i,q.temperature):UI.view==='wet'?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):UI.view==='rain'?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
+    collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[q.landClass][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((T.world.sea-T.ht[i])*T.world.depthK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-T.world.sea- __C[1967])/(1-T.world.sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(T.pent[i]?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(T.plates[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(UI.view==='cur'&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(UI.view==='temp'?'<br>'+tempInfo(T,i,q.temperature):UI.view==='wet'?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):UI.view==='rain'?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
     dropSel();
     hl=selMesh(i);globe.add(hl)}
 
@@ -89,10 +89,10 @@
   var VB=['terr','plate','plateType','crust','belt','heat','temp','stress','wet','rain','wind','bio','cur'];
   function setView(k,env){UI.view=k;UI.env=(k==='bio'&&env)||null;
     TXU.uOn.value=txOn(UI)?1:0;VB.forEach(function(x){document.getElementById(x).classList.toggle('on',x===k&&!UI.env)});if(window.__envSync)window.__envSync();updNames();
-    if(animating)return;if(LAST&&LAST.carve===riverVisible()&&k!=='wind'&&k!=='cur'&&!hasVec&&globe.children.length){recolor();if(BL){BL.material.opacity=(k==='plate'||k==='crust')? __C[1977]: __C[1978];BL.visible=UI.showBord||k==='crust'}if(CBL)CBL.visible=k==='crust';setInfo()}else build()}
+    if(animating)return;if(SCR&&SCR.carve===riverVisible()&&k!=='wind'&&k!=='cur'&&!hasVec&&globe.children.length){var vs=makeViewState(),L=recolor(vs);if(BL){BL.material.opacity=(k==='plate'||k==='crust')? __C[1977]: __C[1978];BL.visible=UI.showBord||k==='crust'}if(CBL)CBL.visible=k==='crust';setInfo(vs,L.info,{seed:seed,level:level});drawMap()}else build()}
   VB.forEach(function(k){document.getElementById(k).addEventListener('click',function(){setView(k)})});
-  flip('riv',function(){UI.showRiv=!UI.showRiv;if(!animating&&LAST)build()});
-  flip('flow',function(){UI.showFlow=!UI.showFlow;if(UI.showFlow&&riverVisible()&&!AM&&LAST)build();if(AM)AM.visible=UI.showFlow&&riverVisible()&&UI.view!=='bio'});
+  flip('riv',function(){UI.showRiv=!UI.showRiv;if(!animating&&SCR)build()});
+  flip('flow',function(){UI.showFlow=!UI.showFlow;if(UI.showFlow&&riverVisible()&&!AM&&SCR)build();if(AM)AM.visible=UI.showFlow&&riverVisible()&&UI.view!=='bio'});
   flip('infob',function(){UI.showInfo=!UI.showInfo;var q=document.getElementById('infoq');document.getElementById('info').style.display=UI.showInfo?'':'none';q.style.opacity=UI.showInfo?'':'.45';q.setAttribute('aria-pressed',UI.showInfo)});
   // one-tap copy of the same switch, always visible next to the settings button
   document.getElementById('infoq').addEventListener('click',function(){document.getElementById('infob').click();this.setAttribute('aria-pressed',UI.showInfo);this.style.opacity=UI.showInfo?'':'.45'});

@@ -20,6 +20,7 @@ const run=`(function(){
   function reset(){CT=null;CK='';PC=null;GCH=null;BASE_TOPO_CACHE=null;PLATES=null;PlateStageCache={seed:null}}
   function build(W){return views.map(function(k){UI.view=k;var s=makeViewState();return buildMeshData(cfg,W,s).buffers})}
   var snapshot=planetService.getWorldSnapshot(id),layer=planetService.getLayer(id,vs),info=planetService.getTileInfo(id,1234);
+  UI.view='heat';var heat=planetService.getLayer(id,makeViewState());UI.view=vs.view;
   reset();var A=generateWorld(cfg),a=build(A),ha=[A.T.ht,A.T.st,A.T.ob,A.T.bio].map(function(x){return Array.from(x).join()});
   var keepWC=WC,keepC=__C,B,b,err=null;WC=null;__C=null;
   try{reset();B=generateWorld(cfg);b=build(B)}catch(e){err=String(e.stack)}finally{WC=keepWC;__C=keepC}
@@ -33,9 +34,9 @@ const run=`(function(){
     out.push(Array.from(planetService.renderMap(i,{width:256,height:128,equirect:true,shade:true,view:vs})).join());
     for(var n=0;n<T.kind.length;n+=37)out.push(JSON.stringify(planetService.getTileInfo(i,n)));out.push(JSON.stringify(planetService.getLandStats(i)));
     ['hh','hm','st','wd','cu','ss','hu','rn','bt','bm'].forEach(function(key){out.push(JSON.stringify(planetService.getDensity(i,key,{}),function(n,v){return ArrayBuffer.isView(v)?Array.from(v):v}))});return out}
-  UI.view='terr';vs=makeViewState();reset();presentWorld(A=generateWorld(cfg),buildMeshData(cfg,A,vs),vs,false);
+  UI.view='terr';vs=makeViewState();reset();var g=generate(cfg,vs);present(g.snapshot,g.mesh,g.layer,vs);
   var qa=query(),qb=null;WC=null;__C=null;try{qb=query()}catch(e){err=err||String(e.stack)}finally{WC=keepWC;__C=keepC}
-  return {qa:qa,qb:qb,contracts:{WorldConfig:cfg,ViewState:vs,WorldSnapshot:snapshot,LayerData:layer,TileInfo:info,MeshBuffers:a},
+  return {qa:qa,qb:qb,contracts:{WorldConfig:cfg,ViewState:vs,WorldSnapshot:snapshot,LayerData:layer,LayerDataHeat:heat,TileInfo:info,MeshBuffers:a},
     err:err,ha:ha,hb:hb,a:a,b:b,fp:F.T.fpText,hsl:hsl.length}})()`;
 setTimeout(()=>{
   const r=c.__ev(run);let ok=true;

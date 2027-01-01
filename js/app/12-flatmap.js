@@ -24,7 +24,7 @@
     img.data.set(rgba);oc.putImageData(img,0,0);
     return cv}
   var paintOn=false,paintMesh=null;
-  function paintSync(){if(!LAST||animating)return;
+  function paintSync(){if(!SCR||animating)return;
     if(paintMesh){globe.remove(paintMesh);paintMesh.material.map.dispose();paintMesh.material.dispose();paintMesh.geometry.dispose();paintMesh=null}
     globe.children.forEach(function(o){if(o.userData.paintHid){o.visible=true;o.userData.paintHid=false}});
     if(!paintOn)return;
@@ -37,7 +37,7 @@
     paintMesh=new THREE.Mesh(new THREE.SphereGeometry(1.012,192,96),new THREE.MeshLambertMaterial({map:tx}));globe.add(paintMesh)}
   function paintLater(){if(paintOn)setTimeout(paintSync,30)}
   document.getElementById('paint').addEventListener('click',function(){paintOn=!paintOn;this.classList.toggle('on',paintOn);paintSync()});
-  function drawMap(){if(!mapOpen||!LAST||animating)return;
+  function drawMap(){if(!mapOpen||!SCR||animating)return;
     placeMap();var ctx=mapC.getContext('2d'),S=planetService.getWorldSnapshot(planetService.getWorldId()),PI=Math.PI,k;
     ctx.setTransform(mD,0,0,mD,0,0);ctx.clearRect(0,0,mW,mH);
     ctx.save();ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2,mH/2,0,0,2*PI);ctx.clip();
@@ -62,7 +62,7 @@
     ctx.restore();ctx.strokeStyle='rgba(150,165,175,.7)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2-.5,mH/2-.5,0,0,2*PI);ctx.stroke();
     drawMarker()}
   // yellow outline = the part of the planet the globe is showing right now, dot = centre of the view
-  function drawMarker(){if(!LAST)return;var ctx=mapM.getContext('2d'),PI=Math.PI,q=globe.quaternion.clone().conjugate(),f=new THREE.Vector3(0,0,1).applyQuaternion(q),
+  function drawMarker(){if(!SCR)return;var ctx=mapM.getContext('2d'),PI=Math.PI,q=globe.quaternion.clone().conjugate(),f=new THREE.Vector3(0,0,1).applyQuaternion(q),
       rho=Math.acos(Math.min(1,1/dist)),ax=Math.abs(f.y)<.9?[0,1,0]:[1,0,0],a=[ax[1]*f.z-ax[2]*f.y,ax[2]*f.x-ax[0]*f.z,ax[0]*f.y-ax[1]*f.x],la=Math.hypot(a[0],a[1],a[2]),k;
     a=[a[0]/la,a[1]/la,a[2]/la];var b=[f.y*a[2]-f.z*a[1],f.z*a[0]-f.x*a[2],f.x*a[1]-f.y*a[0]];
     ctx.setTransform(mD,0,0,mD,0,0);ctx.clearRect(0,0,mW,mH);ctx.save();ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2,mH/2,0,0,2*PI);ctx.clip();

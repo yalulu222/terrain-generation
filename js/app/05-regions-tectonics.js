@@ -9,16 +9,16 @@
   
   function seaInfo(T,i){var q=T.sinfo[T.sr[i]];return '<b>'+q.name+'</b> · '+q.cls+' · 전체 바다의 '+Math.round(q.wshare*100)+'% · 해안까지 '+T.sd[i]+'칸'}
   
-  function updNames(force){var on=!animating||force;seaG.visible=on&&(UI.showNames||!!force);
-    seaG.children.forEach(function(sp){sp.visible=sp.userData.kind==='land'?(UI.showNames&&!animating):(UI.showNames||!!force)})}
-  function buildSeaLabels(T,v){var o;while(seaG.children.length){o=seaG.children.pop();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}}
-    (T.sinfo||[]).slice(0,24).map(function(q){return [q,'sea']}).concat((T.linfo||[]).map(function(q){return [q,'land']})).forEach(function(qq){var q=qq[0],p=v[q.center],c=document.createElement('canvas');c.width=320;c.height=72;var x=c.getContext('2d');
+  function updNames(force,show){if(show===undefined)show=UI.showNames;var on=!animating||force;seaG.visible=on&&(show||!!force);
+    seaG.children.forEach(function(sp){sp.visible=sp.userData.kind==='land'?(show&&!animating):(show||!!force)})}
+  function buildSeaLabels(S,vs){var o;while(seaG.children.length){o=seaG.children.pop();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}}
+    S.sinfo.slice(0,24).map(function(q){return [q,'sea']}).concat(S.linfo.map(function(q){return [q,'land']})).forEach(function(qq){var q=qq[0],p=q.pos,c=document.createElement('canvas');c.width=320;c.height=72;var x=c.getContext('2d');
       x.font='700 34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=8;x.strokeStyle='rgba(0,0,0,.7)';x.strokeText(q.name,160,36);x.fillStyle=qq[1]==='land'?'#ffe9a8':'#fff';x.fillText(q.name,160,36);
       var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})),sc=q.cls==='대양'?1.15:q.cls==='바다'?1:.85;
       sp.userData.bw=.32*sc;sp.userData.bh=.072*sc;sp.scale.set(.32*sc,.072*sc,1);sp.position.set(p[0]*1.03,p[1]*1.03,p[2]*1.03);sp.userData.kind=qq[1];seaG.add(sp)});
-    updNames()}
+    updNames(false,vs.showNames)}
   
-  function bioLegend(){var i,o=[],S=planetService.getBiomeStats(planetService.getWorldId()),C=S.counts,L=S.total;
+  function bioLegend(S){var i,o=[],C=S.counts,L=S.total;
     var pc=function(k){return L?C[k]*100/L:0},bar=pc(0)+pc(9)+pc(10),poor=pc(1)+pc(2)+pc(6);for(i=0;i<BIO.length;i++)o.push(i);if(L)o.sort(function(x,y){return C[y]-C[x]});   // biggest first
     return '<div style="display:flex;flex-wrap:wrap;gap:2px 8px;max-width:330px;font-size:11px;margin-top:4px">'+o.map(function(k){var b=BIO[k];return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;background:#'+('00000'+b[2].toString(16)).slice(-6)+'"></i>'+b[0]+(L?' '+pc(k).toFixed(1)+'%':'')+'</span>'}).join('')+'</div>'
       +(L?'<div style="font-size:11px;margin-top:4px">불모지(빙원·사막) <b>'+bar.toFixed(0)+'%</b> · 척박지(툰드라·고산·스텝) <b>'+poor.toFixed(0)+'%</b>'+(bar>18?' · 불모지 많음 → 습도↑':bar<8?' · 불모지 적음 → 습도↓':' · 적정')+'</div>':'')}

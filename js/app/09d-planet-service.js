@@ -2,6 +2,9 @@
   // 지금은 동기 호출. Worker 로 옮길 때는 서비스 구현만 바꾸는 것이 목표
   class PlanetService{
     constructor(wasmBridge){this.wasm=wasmBridge}
+    generate(cfg){return this.wasm.generate(cfg)}
+    getMesh(worldId,vs){return this.wasm.getMesh(worldId,vs)}
+    getTilePosition(worldId,tileId){return this.wasm.getTilePosition(worldId,tileId)}
     getTileInfo(worldId,tileId){return this.wasm.getTileInfo(worldId,tileId)}
     getLayer(worldId,vs){return this.wasm.getLayer(worldId,vs)}
     getWorldSnapshot(worldId){return this.wasm.getWorldSnapshot(worldId)}
@@ -24,6 +27,19 @@
   function activeWorld(worldId){if(!LAST||LAST.worldId!==worldId){var e=new Error('STALE_WORLD: '+worldId);e.code='STALE_WORLD';throw e}return LAST}
   // 기존 WASM 조회를 모아 TileInfo(HTML 이 아닌 일반 값)로 돌려준다
   var planetBridge={
+    // 새 월드를 만들어 활성 월드로 둔다
+    generate:function(cfg){var keys=worldKeys(cfg);
+      // Drop stale CPU-side terrain caches before allocating the next world.
+      if(CK!==keys.key){CT=null;CK=''}if(PC&&PC.k!==keys.topoKey)PC=null;
+      var W=generateWorld(cfg);
+      LAST={worldId:W.worldId,config:W.config,f:W.f,vf:W.vf,v:W.v,cent:W.cent,T:W.T,topoKey:W.topoKey};
+      return {worldId:W.worldId,fingerprint:W.T.fpText||''}},
+    // 활성 월드의 MeshBuffers 와 그 색(LayerData). 선택·재색칠에 쓰는 값은 여기(planet 쪽)에 남긴다
+    getMesh:function(worldId,vs){activeWorld(worldId);var D=buildMeshData(LAST.config,LAST,vs),M=D.buffers;
+      Object.assign(LAST,{ringStart:M.ringStart,tp:D.retained.tp,carve:M.carve,RT:D.retained.RT,CSf:D.retained.CS,nt:LAST.v.length,pe:M.pents,colorCache:null});
+      PC={k:LAST.topoKey,tp:LAST.tp};
+      return {buffers:M,layer:{view:vs.view,colors:M.colors,info:layerInfo(worldId,vs)}}},
+    getTilePosition:function(worldId,i){activeWorld(worldId);return LAST.v[i].slice()},
     getPlateCounts:function(worldId){activeWorld(worldId);var pa=LAST.T.world.plates,land=pa.filter(function(p){return p.c}).length;return {land:land,ocean:pa.length-land}},
     // 바이옴별 타일 수. 월드가 없으면 total 0
     getBiomeStats:function(worldId){if(LAST||worldId)activeWorld(worldId);var b=LAST&&LAST.T&&LAST.T.bio,C=rustF64('hp_bio_count',[b||[]],BIO.length+1,function(f,p,q){f(p[0],b?b.length:0,BIO.length,q)});
@@ -32,15 +48,17 @@
     getLandStats:function(worldId){if(LAST||worldId)activeWorld(worldId);return LAST&&LAST.T&&LAST.T.vv?landDist(LAST.T):null},
     // 화면이 읽는 타일 값의 복사본. 월드마다 한 번 만들고 LAST 와 함께 버려짐. 정보창·지도 이름·지도 강이 쓰는 필드만 담음
     getWorldSnapshot:function(worldId){activeWorld(worldId);if(LAST.snapshot)return LAST.snapshot;
-      var T=LAST.T,s={world:{id:T.world.id,sea:T.world.sea,depthK:T.world.depthK},pent:Uint8Array.from(LAST.vf,function(f){return f.length===5?1:0}),
+      var T=LAST.T,s={world:{id:T.world.id,sea:T.world.sea,depthK:T.world.depthK,level:LAST.config.level,seed:LAST.config.seed},pent:Uint8Array.from(LAST.vf,function(f){return f.length===5?1:0}),
         plates:T.world.plates.map(function(p){return {c:!!p.c}}),
         sinfo:(T.sinfo||[]).map(function(q){return {name:q.name,cls:q.cls,wshare:q.wshare,center:q.center,pos:LAST.v[q.center].slice()}}),
-        linfo:(T.linfo||[]).map(function(q){return {name:q.name,center:q.center,pos:LAST.v[q.center].slice()}}),
+        linfo:(T.linfo||[]).map(function(q){return {name:q.name,cls:q.cls,center:q.center,pos:LAST.v[q.center].slice()}}),
         riverT:T.T,rivers:(T.rch||[]).map(function(c){return {p:c.p.slice(),a:c.a.slice(),s:c.s.slice()}})};
       'kind lk ck vo vs dl bio ln ht pl cr tr sst sr sd q0'.split(' ').forEach(function(k){if(T[k])s[k]=T[k].slice()});
+      // 장면을 만들 때 쓰는 설정 상수
+      var C=LAST.config.C;s.screen={lineAlpha:C.slice(1895,1902),txDiv:C[1923],riverHead:C[1951]};
       return LAST.snapshot=s},
     // 색 전용 갱신용. vs 는 ViewState
-    getLayer:function(worldId,vs){activeWorld(worldId);return {view:vs.view,colors:computeLayer(vs,LAST.T)}},
+    getLayer:function(worldId,vs){activeWorld(worldId);return {view:vs.view,colors:computeLayer(vs,LAST.T),info:layerInfo(worldId,vs)}},
     // 분포 그래프의 수치(곡선·중앙값·평균). 그릴 값이 없으면 null. range={lo,hi,sqrt}
     getDensity:function(worldId,key,range){if(LAST||worldId)activeWorld(worldId);var T=LAST&&LAST.T;if(!T||!T.vv)return null;if(key==='ss'&&!T.sst)return null;
       T.kd=T.kd||{};var ck=key+'|'+LAST.config.G.wet+'|'+LAST.config.G.tmp;return T.kd[ck]||(T.kd[ck]=densityStats(LAST.config,T,key,range))},
@@ -93,6 +111,7 @@
     getTileInfo:function(worldId,i){activeWorld(worldId);var T=LAST.T,p=LAST.v[i],land=T.kind[i]>1&&!T.lk[i];
       var c=T.clm&&T.clm[i];
       return {tileId:i,
+        landClass:T.kind[i]>1?lc5(T,i):null,
         glacier:glacSea(LAST.config,T,i,p),
         river:T.kind[i]>1||T.lk[i]?readRiver(T,i):null,
         lake:T.lk[i]?lakeSim(LAST.config,T,i):null,
@@ -102,6 +121,23 @@
         biome:land&&T.bio?readBiome(LAST.config,T,i,p):null}}
   };
   var planetService=new PlanetService(planetBridge);
+  // 분포 그래프가 있는 화면과 그 항목, 항목별 범위
+  var DENSITY_VIEWS={heat:['hh','hm'],stress:['st'],wind:['wd'],cur:['cu','ss'],wet:['hu'],rain:['rn'],bio:['bt','bm']},
+    DENSITY_RANGE={hm:{lo:0},rn:{lo:0,sqrt:true},bm:{lo:0,hi:100}};
+  // planet 쪽: vs 화면의 범례·분포 그래프가 쓰는 값만 계산 (LayerData.info)
+  function layerInfo(worldId,vs){var view=vs.view,env=vs.env,I={},br=planetBridge;
+    if(view==='plateType')I.plates=br.getPlateCounts(worldId);
+    var ramp=LEGEND_STOPS[view];if(ramp)I.ramp=ramp[1].map(function(x){return br.getRampColor(ramp[0],x)});
+    if(view==='bio'&&!env)I.biomes=br.getBiomeStats(worldId);
+    if(env==='res')I.report=br.getClimateReport(worldId);
+    var keys=view==='bio'&&env?null:DENSITY_VIEWS[view];
+    // 그래프 계산이 실패하면 그래프만 빠진다
+    if(keys)try{
+      if(view==='heat'){I.land=br.getLandStats(worldId);I.sea=LAST.T.world.sea}
+      var D={};keys.forEach(function(k){D[k]=br.getDensity(worldId,k,DENSITY_RANGE[k]||{})});
+      I.density=D;I.binOffset=LAST.config.C[1927];
+    }catch(e){delete I.density}
+    return I}
   // planet 쪽: 분포 그래프에 넣을 값 묶음
   function densityValues(T,key){
     function land(fn){return kdeVals(T,kL(T),fn)}function sea_(fn){return kdeVals(T,kS(T),fn)}function both(fn){return [land(fn),sea_(fn)]}

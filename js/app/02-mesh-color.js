@@ -6,7 +6,7 @@
   var WC=makeWorldConfig();
   // ViewState: UI 의 한 시점 사본. 메시·색·지도 계산은 UI 대신 이 값(vs)을 인자로 받는다
   var NO_RIVER=['plate','plateType','crust','heat','temp','stress','wet','rain','wind','cur'];
-  function makeViewState(){var k=UI.view;return Object.freeze({view:k,env:UI.env,showPent:UI.showPent,
+  function makeViewState(){var k=UI.view;return Object.freeze({view:k,env:UI.env,showPent:UI.showPent,showGrid:UI.showGrid,showBord:UI.showBord,showNames:UI.showNames,showInfo:UI.showInfo,
     relief:UI.relief&&k!=='wind'&&k!=='cur'&&k!=='crust',river:UI.showRiv&&NO_RIVER.indexOf(k)<0,flow:UI.showFlow})}
   function TMPO(cfg){return cfg.G.tmp/75}
   function WETO(cfg){return (cfg.G.wet-1)* cfg.C[2]}

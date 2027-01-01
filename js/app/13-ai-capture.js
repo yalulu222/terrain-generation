@@ -1,6 +1,6 @@
   // ---------- AI capture: hpAIShot({view,width,lat,names}) -> Promise<PNG data URL> ----------
   var aiW=0,aiBusy=Promise.resolve();
-  function aiIdle(){return new Promise(function(ok){(function f(){if(LAST&&!animating)ok();else setTimeout(f,100)})()})}
+  function aiIdle(){return new Promise(function(ok){(function f(){if(SCR&&!animating)ok();else setTimeout(f,100)})()})}
   function aiView(){return VB.filter(function(x){return document.getElementById(x).classList.contains('on')})[0]||'terr'}
   window.hpAIShot=function(o){o=o||{};var job=aiBusy.then(aiIdle).then(function(){
     var view=o.view||'terr',prevEnv=UI.env,prev=aiView(),open=mapOpen,lat0=latG.visible,nm=UI.showNames;
@@ -28,7 +28,7 @@
     else if(k==='+'||k==='=')setAlt((dist-1)/ __C[2008]);else if(k==='-'||k==='_')setAlt((dist-1)* __C[2009]);
     else if(/^[1-9]$/.test(k))setView(PIPE[+k-1]);else if(k==='m'||k==='M')setMap(!mapOpen);else if(k==='n'||k==='N')document.getElementById('seed').click();else if(k==='Escape')clearSel();else return;
     auto=false;vx=vy=0;e.preventDefault()});
-  stage.addEventListener('dblclick',function(){if(selI>=0&&LAST){var p=LAST.v[selI];rotateTo(Math.atan2(p[1],Math.hypot(p[0],p[2])),Math.atan2(-p[0],p[2]))}});
+  stage.addEventListener('dblclick',function(){if(selI>=0&&SCR){var p=planetService.getTilePosition(SCR.worldId,selI);rotateTo(Math.atan2(p[1],Math.hypot(p[0],p[2])),Math.atan2(-p[0],p[2]))}});
   addEventListener('hashchange',function(){var k=hashStr();applyHash();if(hashStr()!==k)build()});
   applyHash();
   var lastSig='',wake=0;['pointerdown','pointerup','click','keydown','wheel','resize','hashchange'].forEach(function(t){addEventListener(t,function(){wake=performance.now()},true)});

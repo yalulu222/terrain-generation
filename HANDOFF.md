@@ -12,9 +12,9 @@
 2. WASM 의존성 조사: 완료 (클릭·화면 전환 빈도는 미실측)
 3. 진행 중
    1. 렌더러 재업로드 버그: 수정 완료, **브라우저 확인 대기**
-   2. `PlanetService` 도입: **진행 중**. `getTileInfo()` 완료(브라우저 확인됨). `getLayer()` 완료: Node 에서 색 23상태·정보창·해시 일치, 브라우저 확인됨. `getWorldSnapshot()` 은 **진행 중**: `pick()` 이 `LAST.T` 대신 복사본을 씀(브라우저 확인됨). 범례 통계 3종은 서비스 조회로 이전(`getBiomeStats`, `getClimateReport`, `getLandStats`, **브라우저 확인 대기**). 남음: 분포 그래프(`kdePlot`, `denCur`), 지도·물감 지구본(`drawMap`, `paintSync`), `selMesh()` 등의 메시 의존성, `generate()`
-      - `getLayer()` 는 색 전용 경로만 담당. 메시 재생성 색은 `buildNow()` 에 있으며 `generate()` 단계 대상
-      - 화면 상태(`viewTemp` 등, `showPent`, `__env`)를 아직 전역에서 읽음. Worker 전에 요청 값으로 넘겨야 함
+   2. `PlanetService` 도입: **동기 호출까지 완료** (비동기화는 Worker 단계). `getTileInfo()` 완료(브라우저 확인됨). `getLayer()` 완료: Node 에서 색 23상태·정보창·해시 일치, 브라우저 확인됨. `getWorldSnapshot()` 은 **진행 중**: `pick()` 이 `LAST.T` 대신 복사본을 씀(브라우저 확인됨). 범례 통계 3종은 서비스 조회로 이전(`getBiomeStats`, `getClimateReport`, `getLandStats`, **브라우저 확인 대기**). 남았던 분포 그래프·지도·선택 메시·`generate()` 는 아래 "P0-4 완료" 에서 끝남
+      - `getLayer()` 는 색 전용 경로. 메시 재생성 색은 `getMesh()` 의 `layer`
+      - 화면 상태는 ViewState(`vs`)로 넘김
       - WASM 을 읽는 기존 헬퍼는 색칠 코드도 써서 제자리에 둠. Worker 이전 때 함께 옮겨야 함
       - Worker RPC 는 Promise 를 돌려주므로 그때 `pick()` 도 수정 필요
    3. 데이터 계약 확정: GenerationProgress, WorldSnapshot, MeshBuffers, TileInfo, LayerData, GenerationError. 전체 WASM 메모리 복사 금지, 대량 조회와 단일 조회 구분
@@ -73,15 +73,28 @@ export PATH=/usr/lib/rust-1.97/bin:$PATH
 ## 2027-01-01 아키텍처 보고서 후속
 - 완료: P0-1(4개 WASM 재빌드, test.js full, cargo test, check-scenarios), P0-2(GPU 버퍼), `buildNow()` → `releaseScene` / `generateWorld` / `presentWorld`, 미사용 JS 선언·브리지 4개·Rust export 4개 삭제
 - 보고서 정정: `__hpRing`, `WaterAccess` 는 사용 중
-- 남음: `terrain()`·`bioMap()` 의 전역 의존 제거(P0-3), PlanetService 나머지(`selMesh`, `riverTris`, `riverRibbon`)(P0-4), ES Modules, Worker, static mut, 모듈 분리, P2
+- 남음: P0-3 나머지, ES Modules, Worker, static mut, 모듈 분리, P2 (P0-4 는 아래 "P0-4 완료")
 - P0-3 일부: 생성·조회·색 코드는 `WC`(WorldConfig)만 읽음 (`tools/check-config.js`). 남음: DV·CHG·__C 포함, 캐시와 `sea`·`WORLD` 전역 제거
-- P0-4 추가: 타일 고르기·선택 메시·지도 픽셀·지도 강을 PlanetService 로 이전 (`pickTile`, `getTileMesh`, `renderMap`, `getMapRivers`, 검사 `tools/check-pick-map.js`). 남음: `riverTris`·`riverRibbon`·`meshBuffers` 이후의 메시 조립, 범례·분포의 `LAST` 직접 참조
-- P0-4 추가: 메시 조립을 `buildMeshData()` 로 분리 (`presentWorld` 는 THREE 객체·DOM 만), 검사 `tools/check-mesh.js`. 남음: `buildMeshData` 의 화면 상태 인자화, `recolor` 의 `computeLayer` 전역 읽기, 서비스 비동기화 → Worker
+- P0-4 추가: 타일 고르기·선택 메시·지도 픽셀·지도 강을 PlanetService 로 이전 (`pickTile`, `getTileMesh`, `renderMap`, `getMapRivers`, 검사 `tools/check-pick-map.js`).
+- P0-4 추가: 메시 조립을 `buildMeshData()` 로 분리, 검사 `tools/check-mesh.js`
 - 미확인: 192단계 해시(`check-scenarios.js --all`), 실제 브라우저 화면
+
+## P0-4 완료 (2027-01-01)
+- `buildNow()` → `generate(cfg,vs)` + `present(snapshot,mesh,layer,vs)`. `present` 는 PlanetService·WASM·생성 전역을 읽지 않음 (`tools/check-view.js` 가 `LAST`·`WC`·`CT`·`__C` 를 비우고 30개 화면 상태로 검사).
+- 범례·분포 그래프 값은 `LayerData.info` 로 전달 (`layerInfo`). `setInfo(vs,info,map)` 와 범례 함수는 받은 값만 그림. 계약은 `docs/contracts.md`.
+- planet 레코드 `LAST` 는 planet 쪽 코드에서만, 화면 코드는 `SCR{worldId,carve}` 와 서비스 조회를 씀.
+- 스냅샷을 생성 때마다 만든다(전에는 첫 선택·지도 때). 192단계 메모리·시간은 미측정.
+- 남은 의존성 (Worker 전에 처리):
+  - 지도·물감 지구본·타일 선택·화면 전환은 UI 에서 PlanetService 를 동기 호출. 비동기화 필요
+  - 시작 때 `__C` 로 만든 색표·범례 표(`BIO`, `TMPS`, `LEGEND_STOPS`, `LC5` 등)를 화면과 planet 이 함께 씀. `riverText`·`pick` 의 문구 기준 상수도 `__C` 를 직접 읽음
+  - `recolor`·`setView` 는 화면 배열(`globe.children[0]`)과 UI 값(`seed`, `level`)을 읽음
+  - planet 쪽 `fireSim`, `report`, `lc5`, `landDist`, `computeLayer`, `densityValues` 는 `LAST` 를 직접 읽음
+  - WASM `static mut`, ES Modules, 모듈 분리
+- 미확인: 브라우저 화면, 192단계 해시.
 
 ## worldId 리팩터링 (리팩터링 계획 2번, 2027-01-01)
 - `main` 에 적용 완료 (커밋 6c4acea).
 - 내용: `WORLD` → `PlateStageCache`, 월드 조회는 첫 인자로 `worldId`, 이전 ID 는 `STALE_WORLD` 예외. 상주 월드 1개, `LAST` 는 활성 월드의 화면 참조.
 - 여러 월드 동시 보관은 미구현 (WASM 저장소가 하나).
-- 남음: 조회 쪽의 `WC`·`__C` 전역 읽기, WASM `static mut`.
+- 남음: 조회 쪽의 `__C` 전역 읽기, WASM `static mut`.
 - 미확인: 브라우저 화면, 192단계 해시, `PlateStageCache` 적중 시 이전 최종 `sea` 가 다음 생성 입력이 되는지(실행 순서 의존 가능성).

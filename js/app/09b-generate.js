@@ -103,7 +103,7 @@
     window.__hpGen=(window.__hpGen||0)+1;window.__rsGeo=window.__rsL=window.__rsR=window.__rsA=null;
     dropSel(); // 선택 표시는 Group 이라 아래 루프가 자식 geometry 를 해제하지 못함
     fadeToken++;while(globe.children.length){var o=globe.children[globe.children.length-1];globe.remove(o);if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(function(m){m.dispose()});else o.material.dispose()}}
-    hl=null;LAST=null;GL=BL=CBL=RM=AM=null;document.getElementById('sel').innerHTML='';
+    hl=null;LAST=null;SCR=null;GL=BL=CBL=RM=AM=null;document.getElementById('sel').innerHTML='';
   }
   // WorldConfig 에서 파생하는 캐시 키
   function worldKeys(cfg){return {key:cfg.level+'|'+cfg.seed+'|'+cfg.erode+'|'+cfg.jit+'|'+gkey(cfg),topoKey:cfg.level+'|'+cfg.jit+'|'+(cfg.jit?cfg.seed:0)}}
@@ -172,33 +172,39 @@
       carve:carve,pents:pents,ringStart:ringStart},
       retained:{CS:vs.relief?CS:null,RT:RT,tp:tp}}
   }
-  // 표시: 완성된 배열로 THREE 객체·라벨·정보 패널만 만든다
-  function presentWorld(W,D,vs,fade){
-    var f=W.f,vf=W.vf,v=W.v,cent=W.cent,T=W.T,M=D.buffers,ringStart=M.ringStart,tp=D.retained.tp,RT=D.retained.RT,gk=W.topoKey,carve=M.carve,view=vs.view;
-    buildSeaLabels(T,v);
+  // 생성: WorldConfig 로 월드를 만들고 화면에 필요한 데이터를 계산한다. 화면 객체·DOM 은 건드리지 않음
+  // vs 는 메시·색 계산에 필요한 ViewState
+  function generate(cfg,vs){
+    var g=planetService.generate(cfg),m=planetService.getMesh(g.worldId,vs);
+    return {snapshot:planetService.getWorldSnapshot(g.worldId),mesh:m.buffers,layer:m.layer,fingerprint:g.fingerprint};
+  }
+  // 표시: WorldSnapshot, MeshBuffers, LayerData, ViewState 만으로 THREE 객체·라벨·정보 패널을 만든다
+  function present(S,M,L,vs){
+    var carve=M.carve,view=vs.view,level=S.world.level,alpha=S.screen.lineAlpha;
+    buildSeaLabels(S,vs);
     var geo=new THREE.BufferGeometry();
     geo.setIndex(new THREE.BufferAttribute(M.indices,1));
     geo.setAttribute('position',new THREE.BufferAttribute(M.positions,3));
     if(!vs.relief)geo.setAttribute('normal',geo.attributes.position);
     if(vs.relief)geo.setAttribute('normal',new THREE.BufferAttribute(M.normals,3));
-    geo.setAttribute('color',new THREE.BufferAttribute(M.colors,3,true));
+    geo.setAttribute('color',new THREE.BufferAttribute(L.colors,3,true));
     geo.setAttribute('aWa',new THREE.BufferAttribute(M.weights[0],4,true));geo.setAttribute('aWb',new THREE.BufferAttribute(M.weights[1],4,true));geo.setAttribute('aWl',new THREE.BufferAttribute(M.weights[2],1,true));
     // __rsGeo 는 복사본이 아니라 geo 의 배열 그 자체 (소유자: geo, 읽는 쪽: render.js)
-    window.__rsGeo={p:geo.attributes.position.array,c:geo.attributes.color.array,n:geo.attributes.normal.array,i:geo.index.array};var gm=new THREE.Mesh(geo,txMat());gm.frustumCulled=false;globe.add(gm);window.__rsGeo.m=gm;
+    window.__rsGeo={p:geo.attributes.position.array,c:geo.attributes.color.array,n:geo.attributes.normal.array,i:geo.index.array};var gm=new THREE.Mesh(geo,txMat(vs,level,S.screen.txDiv));gm.frustumCulled=false;globe.add(gm);window.__rsGeo.m=gm;
     // GL and BL share centAttr, whose array is freed after the first upload. Frustum culling would read it again
     // (computeBoundingSphere) and throw on the first frame, so both line meshes skip culling; they cover the whole globe anyway.
     var centAttr=new THREE.BufferAttribute(M.centers,3);centAttr.onUpload(function(){this.array=null});
     var lg=new THREE.BufferGeometry();lg.setAttribute('position',centAttr);lg.setIndex(new THREE.BufferAttribute(M.gridIndex,1));lg.index.onUpload(function(){this.array=null});
-    GL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:level>=48? __C[1895]:level>=32? __C[1896]:level>=16? __C[1897]: __C[1898]}));GL.visible=UI.showGrid;GL.frustumCulled=false;globe.add(GL);
+    GL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:level>=48?alpha[0]:level>=32?alpha[1]:level>=16?alpha[2]:alpha[3]}));GL.visible=vs.showGrid;GL.frustumCulled=false;globe.add(GL);
     hasVec=view==='wind'||view==='cur';
-    paintLater();LAST={worldId:W.worldId,config:W.config,ringStart:ringStart,tp:tp,f:f,T:T,vf:vf,v:v,cent:cent,carve:carve,RT:RT,CSf:D.retained.CS,tw:null};
+    SCR={worldId:S.world.id,carve:carve};
     var bg=new THREE.BufferGeometry();bg.setAttribute('position',centAttr);bg.setIndex(new THREE.BufferAttribute(M.borderIndex,1));bg.index.onUpload(function(){this.array=null});
-    BL=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:(view==='plate'||view==='crust')? __C[1899]: __C[1900]}));BL.visible=UI.showBord||view==='crust';BL.frustumCulled=false;globe.add(BL);
+    BL=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:(view==='plate'||view==='crust')?alpha[4]:alpha[5]}));BL.visible=vs.showBord||view==='crust';BL.frustumCulled=false;globe.add(BL);
     var cg2=new THREE.BufferGeometry();cg2.setAttribute('position',centAttr);cg2.setIndex(new THREE.BufferAttribute(M.crustIndex,1));cg2.index.onUpload(function(){this.array=null});
-    CBL=new THREE.LineSegments(cg2,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity: __C[1901]}));CBL.visible=view==='crust';CBL.frustumCulled=false;globe.add(CBL);
+    CBL=new THREE.LineSegments(cg2,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:alpha[6]}));CBL.visible=view==='crust';CBL.frustumCulled=false;globe.add(CBL);
     var cpos=M.river.pos,ct=M.river.t,cSd=M.river.s;
     var rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(cpos,3));
-    rg.setAttribute('aT',new THREE.BufferAttribute(ct,1));rg.setAttribute('aS',new THREE.BufferAttribute(cSd,1));rg.attributes.position.onUpload(function(){this.array=null});rg.attributes.aT.onUpload(function(){this.array=null});var rm=new THREE.Mesh(rg,riverMat());
+    rg.setAttribute('aT',new THREE.BufferAttribute(ct,1));rg.setAttribute('aS',new THREE.BufferAttribute(cSd,1));rg.attributes.position.onUpload(function(){this.array=null});rg.attributes.aT.onUpload(function(){this.array=null});var rm=new THREE.Mesh(rg,riverMat(S.screen.riverHead));
     rm.userData.rs={p:cpos,t:ct,s:cSd};window.__rsR=rm;RM=rm;rm.visible=carve&&view!=='bio';globe.add(rm);
     window.__rsL=[GL,BL,CBL];[lg,bg,cg2].forEach(function(g,k){window.__rsL[k].userData.rs={p:centAttr.array,i:g.index.array}});
     // biome view: rivers as plain straight blue lines along the tile edges (no meander ribbon)
@@ -206,19 +212,18 @@
       var brg=new THREE.BufferGeometry();brg.setAttribute('position',centAttr);brg.setIndex(new THREE.BufferAttribute(M.riverLines,1));
       BRL=new THREE.LineSegments(brg,new THREE.LineBasicMaterial({color:0x1565ff}));BRL.userData.rs={p:centAttr.array,i:brg.index.array};window.__rsL[3]=BRL;BRL.visible=view==='bio';BRL.frustumCulled=false;globe.add(BRL)}
     AM=null;window.__rsA=null;if(M.arrows){var ag=new THREE.BufferGeometry();ag.setAttribute('position',new THREE.BufferAttribute(M.arrows,3));ag.attributes.position.onUpload(function(){this.array=null});window.__rsA=null;var ap=ag.attributes.position.array;AM=new THREE.Mesh(ag,new THREE.MeshBasicMaterial({color:0xfff1a8,side:THREE.DoubleSide}));AM.visible=vs.flow&&vs.river;AM.userData.rs={p:ap};window.__rsA=AM;globe.add(AM)}
-    PC={k:gk,tp:tp};LAST.nt=v.length;LAST.pe=M.pents;setInfo();glLost=false;window.__hpPhase='ready';
-    if(fade)fadeIn();
+    setInfo(vs,L.info,S.world);glLost=false;window.__hpPhase='ready';
   }
   function buildNow(){
-    window.__hpPhase='release previous scene';var fade=animating;animating=false;skipFn=null;animTok++;stage.classList.remove('gen');WC=makeWorldConfig();var keys=worldKeys(WC);
-    // Drop stale CPU-side terrain caches before allocating the next world.
-    if(CK!==keys.key){CT=null;CK=''}if(PC&&PC.k!==keys.topoKey)PC=null;
+    window.__hpPhase='release previous scene';var fade=animating;animating=false;skipFn=null;animTok++;stage.classList.remove('gen');WC=makeWorldConfig();
     try{history.replaceState(null,'','#'+hashStr())}catch(e){}
     releaseScene();
-    var vs=makeViewState();
-    var W=generateWorld(WC);
-    if(W.T.fpText)showFingerprint(W.T.fpText);
-    presentWorld(W,buildMeshData(WC,W,vs),vs,fade);
+    var vs=makeViewState(),g=generate(WC,vs);
+    if(g.fingerprint)showFingerprint(g.fingerprint);
+    present(g.snapshot,g.mesh,g.layer,vs);
+    // 지도와 물감 지구본은 화면 크기에 맞춰 그때 조회하므로 present 밖에서 갱신
+    paintLater();drawMap();
+    if(fade)fadeIn();
   }
 
 

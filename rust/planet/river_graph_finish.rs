@@ -1,4 +1,4 @@
-use crate::core_defs::{grid, hp_climate_geometry, hp_wind_rotate, hyp3, mix, Col, Rgb, CLIM};
+use crate::core_defs::{climate_geometry, grid, hp_wind_rotate, hyp3, mix, Col, Rgb, CLIM};
 use crate::crust_map::{hp_terrain_field_batch, hp_terrain_volcano_batch};
 use crate::erosion_rivers::{
     hp_anabranch, hp_calm, hp_chains, hp_coast_current, hp_dampness, hp_delta, hp_drain_ends, hp_hydro_lakes,
@@ -14,10 +14,10 @@ use crate::relief::mix_in;
 use crate::terrain_field::hp_tec_many;
 use crate::water_flow::{hp_c_ptr, hp_river_channel_select, hp_tree_kernel};
 // ===== 강 그래프 (JS RG): 마디·구간·줄기·수계 =====
-pub(crate) static mut SEGQ: Vec<[i32; 2]> = Vec::new(); // 구간별 [차수, 수계]
-pub(crate) static mut RG_JSON: String = String::new();
-pub(crate) static mut RG_OUT: Vec<f64> = Vec::new();
-pub(crate) static mut RG_SLOPE: Vec<f64> = Vec::new();
+pub(crate) static SEGQ: std::sync::Mutex<Vec<[i32; 2]>> = std::sync::Mutex::new(Vec::new()); // 구간별 [차수, 수계]
+pub(crate) static RG_JSON: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+pub(crate) static RG_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static RG_SLOPE: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 pub(crate) fn jn(x: f64) -> String {
     if x.is_finite() {
         format!("{x}")
@@ -385,8 +385,9 @@ pub(crate) unsafe extern "C" fn hp_river_graph(
     }
     j.push_str("],\"segs\":[");
     unsafe {
-        (*std::ptr::addr_of_mut!(SEGQ)).clear();
-        (*std::ptr::addr_of_mut!(SEGQ)).extend(segs.iter().map(|g| [g.order as i32, g.system as i32]));
+        let mut segment_queue = SEGQ.lock().expect("segment queue mutex poisoned");
+        segment_queue.clear();
+        segment_queue.extend(segs.iter().map(|g| [g.order as i32, g.system as i32]));
     }
     for (i, g) in segs.iter().enumerate() {
         if i > 0 {
@@ -426,7 +427,7 @@ pub(crate) unsafe extern "C" fn hp_river_graph(
         ))
     }
     j.push_str("]}");
-    *std::ptr::addr_of_mut!(RG_SLOPE) = segs
+    *RG_SLOPE.lock().expect("river slope mutex poisoned") = segs
         .iter()
         .map(|g| {
             let x = g.slope / med;
@@ -437,7 +438,7 @@ pub(crate) unsafe extern "C" fn hp_river_graph(
             }
         })
         .collect();
-    let o = &mut *std::ptr::addr_of_mut!(RG_OUT);
+    let mut o = RG_OUT.lock().expect("river graph output mutex poisoned");
     o.clear();
     o.extend_from_slice(&so);
     o.extend_from_slice(bsn);
@@ -447,21 +448,20 @@ pub(crate) unsafe extern "C" fn hp_river_graph(
     o.extend_from_slice(&tr);
     o.push(hr / hc);
     let l = j.len();
-    *std::ptr::addr_of_mut!(RG_JSON) = j;
+    *RG_JSON.lock().expect("river graph JSON mutex poisoned") = j;
     l
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_rg_json() -> *const u8 {
-    (*std::ptr::addr_of!(RG_JSON)).as_ptr()
+    RG_JSON.lock().expect("river graph JSON mutex poisoned").as_ptr()
 }
 
 // ===== 강 단계 지휘부: 삼각주 → 분류 → 호수 → 끊긴 강 → 정리 → 습기 → 강 그래프. 데이터는 Rust 안에서만 오간다 =====
-pub(crate) static mut RS_OUT: Vec<f64> = Vec::new();
+pub(crate) static RS_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // 입력 = [길이, 값...] 블록이 순서대로: cnOff cnAdj f cent v vfOff vfAdj nbOff nbAdj ch ch0 pri U rv recv order acc mc rw land lk0 cl CK VT dl ht kind prn pDelta pAna pLake pClean pDamp pGraph
-pub(crate) unsafe extern "C" fn hp_river_stage(input: *const f64, total: usize) -> usize {
-    let all = std::slice::from_raw_parts(input, total);
-    let mut at = 0;
-    let mut next = || take_block(all, &mut at);
+pub(crate) unsafe fn hp_river_stage(input: &[f64]) -> usize {
+    let mut blocks = F64BlockReader::new(input);
+    let mut next = || blocks.read();
     let (cno, cnv, f, cent, v, vfo, vfv, nbo, nbv) =
         (next(), next(), next(), next(), next(), next(), next(), next(), next());
     let (mut ch, ch0, pri, u, _, mut recv, mut order, mut acc, _, rw, land) =
@@ -497,21 +497,7 @@ pub(crate) unsafe extern "C" fn hp_river_stage(input: *const f64, total: usize) 
     let mut ordu: Vec<u32> = order.iter().map(|&x| x as u32).collect();
     let cy: Vec<f64> = (0..k).map(|c| cent[3 * c + 1]).collect();
     let (mut okp, mut sel, mut spaced, mut thr) = (vec![0u8; k], vec![0u8; k], vec![0u8; k], [0.0f64]);
-    hp_river_channel_select(
-        chf.as_ptr(),
-        rci.as_ptr(),
-        accf.as_ptr(),
-        ordu.as_ptr(),
-        cy.as_ptr(),
-        k,
-        sea,
-        level,
-        oklat,
-        okp.as_mut_ptr(),
-        sel.as_mut_ptr(),
-        thr.as_mut_ptr(),
-        ordu.len(),
-    );
+    hp_river_channel_select(&chf, &rci, &accf, &ordu, &cy, sea, level, oklat, &mut okp, &mut sel, &mut thr[0]);
     let ok_edge = |a: usize, b: usize| {
         if cent[3 * a + 1].abs().max(cent[3 * b + 1].abs()) > oklat {
             return false;
@@ -885,11 +871,11 @@ pub(crate) unsafe extern "C" fn hp_river_stage(input: *const f64, total: usize) 
         n,
         k,
     );
-    let out = &mut *std::ptr::addr_of_mut!(RS_OUT);
+    let mut out = RS_OUT.lock().expect("river stage output mutex poisoned");
     out.clear();
     out.extend_from_slice(&[
         jlen as f64,
-        (*std::ptr::addr_of!(RG_OUT)).len() as f64,
+        RG_OUT.lock().expect("river graph output mutex poisoned").len() as f64,
         if topo.is_empty() { 0.0 } else { 1.0 },
         (riv.len() / 3) as f64,
     ]);
@@ -908,17 +894,16 @@ pub(crate) unsafe extern "C" fn hp_river_stage(input: *const f64, total: usize) 
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_river_stage_ptr() -> *const f64 {
-    (*std::ptr::addr_of!(RS_OUT)).as_ptr()
+    RS_OUT.lock().expect("river stage output mutex poisoned").as_ptr()
 }
 
 // ===== 지형 마무리 지휘부: 최종 기후 → 강수량 → 유출 → 수계 → 타일 마무리 =====
-pub(crate) static mut TS_OUT: Vec<f64> = Vec::new();
+pub(crate) static TS_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // 입력 = [길이, 값...] 블록: v nbOff nbAdj vfOff vfAdj f cnOff cnAdj ch ch0 rw stv c pClim pMisc pCoast pRain pCell pFu pTile
 // pMisc = [sea, humRain, gTmp, hasEbm용 0]  출력 = h0 wd cur cuv so sst pr hu rcy prn rr rm huS q0 (타일) | rw runMM | recv acc order(k) orderN pri0 | ht land dist kind
-pub(crate) unsafe extern "C" fn hp_tile_stage(input: *const f64, total: usize) -> usize {
-    let all = std::slice::from_raw_parts(input, total);
-    let mut at = 0;
-    let mut next = || take_block(all, &mut at);
+pub(crate) unsafe fn hp_tile_stage(input: &[f64]) -> usize {
+    let mut blocks = F64BlockReader::new(input);
+    let mut next = || blocks.read();
     let (v, nbo, nbv, vfo, vfv, f, cno, cnv) = (next(), next(), next(), next(), next(), next(), next(), next());
     let (ch, ch0, rw0, stv, c, pc, pm, pco, pr_, pcl, pfu, pt) =
         (next(), next(), next(), next(), next(), next(), next(), next(), next(), next(), next(), next());
@@ -1140,7 +1125,7 @@ pub(crate) unsafe extern "C" fn hp_tile_stage(input: *const f64, total: usize) -
         n,
         tf.as_mut_ptr(),
     );
-    let out = &mut *std::ptr::addr_of_mut!(TS_OUT);
+    let mut out = TS_OUT.lock().expect("terrain stage output mutex poisoned");
     out.clear();
     out.extend_from_slice(&h0);
     out.extend_from_slice(&wd);
@@ -1163,7 +1148,7 @@ pub(crate) unsafe extern "C" fn hp_tile_stage(input: *const f64, total: usize) -
     out.len()
 }
 pub(crate) unsafe extern "C" fn hp_tile_stage_ptr() -> *const f64 {
-    (*std::ptr::addr_of!(TS_OUT)).as_ptr()
+    TS_OUT.lock().expect("terrain stage output mutex poisoned").as_ptr()
 }
 
 // ===== 화산 표시 (화구·해양 지각·호상열도 묶음·칼데라호) =====
@@ -1272,40 +1257,45 @@ pub(crate) unsafe extern "C" fn hp_vent_marks(
     }
 }
 // ===== 침식 지휘부: 1차 기후 → 유출 → 구덩이 메움 → 평탄 정리 → 침식 → 퇴적 =====
-pub(crate) static mut ES_OUT: Vec<f64> = Vec::new();
+pub(crate) static ES_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // 블록: v nbOff nbAdj vfOff vfAdj f cnOff cnAdj cent ch ch0 stv jt U VH c pm pMoist pFu pCarve pSettle
 // pm = [sea,level,seed>>>0,hadley,mtBlock,curHeat,humLat,curRain,gTmp,landMM,gWet,erode,pitFill]
 // 출력 = h0 wd cur cuv mo (타일) it | ch ch0 rw U | orderN order
 // 1차 기후(침식용) 간이 방식: 해류·바람장 보정 생략, 수증기 계산 1회. 1 이면 기존 방식
-pub(crate) static mut OLD_CLIMATE: bool = false;
+thread_local! {
+    static OLD_CLIMATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+fn old_climate_enabled() -> bool {
+    OLD_CLIMATE.with(std::cell::Cell::get)
+}
 #[no_mangle]
 pub unsafe extern "C" fn hp_set_old_climate(on: u32) {
-    OLD_CLIMATE = on != 0;
+    OLD_CLIMATE.with(|old| old.set(on != 0));
 }
 // 침식 입력(블록, 상수표, 1차 기후 방식)이 지난번과 같으면 ES_OUT 을 그대로 쓴다. 이 단계는 난수를 쓰지 않음
-pub(crate) static mut ES_KEY: Option<[u64; 2]> = None;
-pub(crate) unsafe extern "C" fn hp_erosion_stage(input: *const f64, total: usize) -> usize {
-    let all = std::slice::from_raw_parts(input, total);
-    let mut at = 0;
+thread_local! {
+    static ES_KEY: std::cell::Cell<Option<[u64; 2]>> = const { std::cell::Cell::new(None) };
+}
+pub(crate) unsafe fn hp_erosion_stage(input: &[f64]) -> usize {
+    let mut blocks = F64BlockReader::new(input);
     let mut h = [0xcbf29ce484222325u64, 0];
-    while at < all.len() {
-        let block = take_block(all, &mut at);
+    while blocks.has_remaining() {
+        let block = blocks.read();
         mix_in(&mut h, &block);
     }
     mix_in(&mut h, std::slice::from_raw_parts(hp_c_ptr() as *const f64, 2030));
-    mix_in(&mut h, &[OLD_CLIMATE as u8]);
-    let len = (&*std::ptr::addr_of!(ES_OUT)).len();
-    if ES_KEY == Some(h) && len > 0 {
+    mix_in(&mut h, &[old_climate_enabled() as u8]);
+    let len = ES_OUT.lock().expect("erosion output mutex poisoned").len();
+    if ES_KEY.with(std::cell::Cell::get) == Some(h) && len > 0 {
         return len;
     }
-    let len = erosion_compute(input, total);
-    ES_KEY = Some(h);
+    let len = erosion_compute(input);
+    ES_KEY.with(|key| key.set(Some(h)));
     len
 }
-pub(crate) unsafe fn erosion_compute(input: *const f64, total: usize) -> usize {
-    let all = std::slice::from_raw_parts(input, total);
-    let mut at = 0;
-    let mut next = || take_block(all, &mut at);
+pub(crate) unsafe fn erosion_compute(input: &[f64]) -> usize {
+    let mut blocks = F64BlockReader::new(input);
+    let mut next = || blocks.read();
     let (v, nbo, nbv, vfo, vfv, f, cno, cnv, cent) =
         (next(), next(), next(), next(), next(), next(), next(), next(), next());
     let (mut ch, mut ch0, stv, jt, mut u, vh, c, pm, pmo, pfu, pcv, pst) =
@@ -1318,7 +1308,7 @@ pub(crate) unsafe fn erosion_compute(input: *const f64, total: usize) -> usize {
     let r32 = |x: f64| x as f32 as f64;
     let g = grid(&v, &nbo, &nbv);
     let mut geo = vec![0.0; 7 * n];
-    hp_climate_geometry(v.as_ptr(), n, c[1455], geo.as_mut_ptr());
+    climate_geometry(&v, c[1455], &mut geo);
     let (ew, north, lf) = (&geo[..3 * n], &geo[3 * n..6 * n], &geo[6 * n..]);
     let y: Vec<f64> = (0..n).map(|i| v[3 * i + 1]).collect();
     let mut ci = vec![0.0; 4 * n];
@@ -1335,7 +1325,7 @@ pub(crate) unsafe fn erosion_compute(input: *const f64, total: usize) -> usize {
         ci.as_mut_ptr(),
     );
     let h0: Vec<f64> = ci[..n].iter().map(|&x| r32(x)).collect();
-    let old = OLD_CLIMATE;
+    let old = old_climate_enabled();
     let wd = if old {
         wind_apply(&g, &ci[n..], &h0, &c, &[sea, level, pm[2], pm[4]])
     } else {
@@ -1521,7 +1511,7 @@ pub(crate) unsafe fn erosion_compute(input: *const f64, total: usize) -> usize {
             ch[i] = r32(st[i])
         }
     }
-    let out = &mut *std::ptr::addr_of_mut!(ES_OUT);
+    let mut out = ES_OUT.lock().expect("erosion output mutex poisoned");
     out.clear();
     out.extend_from_slice(&h0);
     out.extend_from_slice(&wd);
@@ -1537,21 +1527,22 @@ pub(crate) unsafe fn erosion_compute(input: *const f64, total: usize) -> usize {
     out.len()
 }
 pub(crate) unsafe extern "C" fn hp_erosion_stage_ptr() -> *const f64 {
-    (*std::ptr::addr_of!(ES_OUT)).as_ptr()
+    ES_OUT.lock().expect("erosion output mutex poisoned").as_ptr()
 }
 
 // ===== 격자 저장소: 한 번 올린 메시는 Rust에 두고 각 단계가 가져다 쓴다 =====
-pub(crate) static mut STORE: Vec<Col> = Vec::new();
-pub(crate) static mut STORE_SCRATCH: Vec<f64> = Vec::new();
-pub(crate) static mut NB: [Vec<u32>; 6] = [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()]; // 슬롯 3~8: cnOff cnAdj vfOff vfAdj nbOff nbAdj
+pub(crate) static STORE: std::sync::Mutex<Vec<Col>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static STORE_SCRATCH: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static NB: std::sync::Mutex<[Vec<u32>; 6]> =
+    std::sync::Mutex::new([Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()]); // 슬롯 3~8: cnOff cnAdj vfOff vfAdj nbOff nbAdj
 pub(crate) unsafe fn nb_f64(i: usize) -> Vec<f64> {
-    (&*std::ptr::addr_of!(NB))[i].iter().map(|&x| x as f64).collect()
+    NB.lock().expect("neighbor store mutex poisoned")[i].iter().map(|&x| x as f64).collect()
 }
-pub(crate) static mut TILE: Vec<Col> = Vec::new(); // kind lk ht dl pl cc
-                                                   // 저장된 V(0)·F(1)에서 면 중심(2)과 꼭짓점→면 목록(5,6)을 Rust가 만든다
+pub(crate) static TILE: std::sync::Mutex<Vec<Col>> = std::sync::Mutex::new(Vec::new()); // kind lk ht dl pl cc
+                                                                                        // 저장된 V(0)·F(1)에서 면 중심(2)과 꼭짓점→면 목록(5,6)을 Rust가 만든다
 #[no_mangle]
 pub unsafe extern "C" fn hp_mesh_derive(n: usize, k: usize) {
-    let s = &mut *std::ptr::addr_of_mut!(STORE);
+    let mut s = STORE.lock().expect("mesh store mutex poisoned");
     if s.len() < 7 {
         s.resize_with(7, Col::empty)
     }
@@ -1588,32 +1579,64 @@ pub unsafe extern "C" fn hp_mesh_derive(n: usize, k: usize) {
         off.push(adj.len() as f64);
     }
     s[2] = Col::pack(c);
-    let nb = &mut *std::ptr::addr_of_mut!(NB);
+    let mut nb = NB.lock().expect("neighbor store mutex poisoned");
     nb[2] = off.iter().map(|&x| x as u32).collect();
     nb[3] = adj.iter().map(|&x| x as u32).collect();
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_store_set(slot: usize, p: *const f64, n: usize) {
-    let s = &mut *std::ptr::addr_of_mut!(STORE);
+    let mut s = STORE.lock().expect("mesh store mutex poisoned");
     if s.len() <= slot {
         s.resize_with(slot + 1, Col::empty)
     }
     s[slot] = Col::pack(std::slice::from_raw_parts(p, n));
 }
 // 블록 읽기: 길이가 음수면 저장소 slot(-길이-1)
-pub(crate) unsafe fn take_block(all: &[f64], at: &mut usize) -> Vec<f64> {
-    let l = all[*at];
-    *at += 1;
-    if l <= -4.0 && l >= -9.0 {
-        return nb_f64((-l) as usize - 4);
+enum F64BlockSource {
+    Inline(usize),
+    StoredColumn(usize),
+    NeighborList(usize),
+}
+
+const NEIGHBOR_LIST_SENTINEL_MIN: f64 = -9.0;
+const NEIGHBOR_LIST_SENTINEL_MAX: f64 = -4.0;
+
+pub(crate) struct F64BlockReader<'a> {
+    input: &'a [f64],
+    offset: usize,
+}
+
+impl<'a> F64BlockReader<'a> {
+    pub(crate) fn new(input: &'a [f64]) -> Self {
+        Self { input, offset: 0 }
     }
-    if l < 0.0 {
-        return (&*std::ptr::addr_of!(STORE))[(-l) as usize - 1].wide();
+
+    pub(crate) fn has_remaining(&self) -> bool {
+        self.offset < self.input.len()
     }
-    let l = l as usize;
-    let r = all[*at..*at + l].to_vec();
-    *at += l;
-    r
+
+    pub(crate) unsafe fn read(&mut self) -> Vec<f64> {
+        let length = self.input[self.offset];
+        self.offset += 1;
+        let source = if (NEIGHBOR_LIST_SENTINEL_MIN..=NEIGHBOR_LIST_SENTINEL_MAX).contains(&length) {
+            F64BlockSource::NeighborList((-length) as usize - 4)
+        } else if length < 0.0 {
+            F64BlockSource::StoredColumn((-length) as usize - 1)
+        } else {
+            F64BlockSource::Inline(length as usize)
+        };
+        match source {
+            F64BlockSource::Inline(length) => {
+                let values = self.input[self.offset..self.offset + length].to_vec();
+                self.offset += length;
+                values
+            }
+            F64BlockSource::StoredColumn(index) => STORE.lock().expect("mesh store mutex poisoned")[index].wide(),
+            F64BlockSource::NeighborList(index) => {
+                NB.lock().expect("neighbor store mutex poisoned")[index].iter().map(|&value| value as f64).collect()
+            }
+        }
+    }
 }
 // 타일별 판 정보: out = pl stress gt ac crustCell crustCore
 pub(crate) unsafe extern "C" fn hp_tile_labels(
@@ -1854,14 +1877,14 @@ pub unsafe extern "C" fn hp_tile_season(p: *const f64, out: *mut f64) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_climate_store(p: *const f64, n: usize, id: u32) {
-    let c = &mut *std::ptr::addr_of_mut!(CLIM);
+    let mut c = CLIM.lock().expect("climate store mutex poisoned");
     c.0 = id;
     c.1.clear();
     c.1.extend_from_slice(std::slice::from_raw_parts(p, 48 * n));
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_climate_held() -> u32 {
-    (*std::ptr::addr_of!(CLIM)).0
+    CLIM.lock().expect("climate store mutex poisoned").0
 }
 // inp: 타일당 [ht,kind,lk,vo,vs,dl,bio,pr,gw,rw,x,y,z] · off/adj: 이웃 · k: [sea,DEPTHK,tmpo,weto,t0,t1,t2,seed] 뒤에 색 목록
 #[no_mangle]
@@ -1880,7 +1903,8 @@ pub unsafe extern "C" fn hp_terrain_color(
     let adj = std::slice::from_raw_parts(adj, m_adj);
     let k = std::slice::from_raw_parts(k, nk);
     let o = std::slice::from_raw_parts_mut(out, 3 * n);
-    let cl = &(*std::ptr::addr_of!(CLIM)).1;
+    let climate = CLIM.lock().expect("climate store mutex poisoned");
+    let cl = &climate.1;
     let (sea, dk, tmpo, weto, t0, t1, t2, seed) = (k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7] as u32);
     let col = |i: usize| -> Rgb { [k[8 + 3 * i], k[9 + 3 * i], k[10 + 3 * i]] };
     // 색 번호: 0 호수 1 휴면화산 2 분화구 3,4 삼각주 5 바다무늬 6,7 빙하 8..21 기본 지형 22..31 바이옴 덧칠 32.. BC, BV, BIO (16개씩), 수심 단계
@@ -2019,13 +2043,14 @@ pub unsafe extern "C" fn hp_terrain_color(
 
 // 강 그래프 결과를 화면이 쓰는 형식의 배열로 나눠 둠
 // 0~4: cornerSeg cornerBasin cornerOrder catchment faceArea, 5~13: segStart segIds mainSeg flow flowNear hops nearest basin coastal
-static mut RGT: (Vec<Vec<i32>>, Vec<Vec<f32>>, Vec<Vec<u8>>, Vec<(u8, usize)>) =
-    (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+static RGT: std::sync::Mutex<(Vec<Vec<i32>>, Vec<Vec<f32>>, Vec<Vec<u8>>, Vec<(u8, usize)>)> =
+    std::sync::Mutex::new((Vec::new(), Vec::new(), Vec::new(), Vec::new()));
 #[no_mangle]
 pub unsafe extern "C" fn hp_rg_split(n: usize, k: usize, len: usize) {
-    let b = &(&*std::ptr::addr_of!(RG_OUT))[..len];
+    let rg = RG_OUT.lock().expect("river graph output mutex poisoned");
+    let b = &rg[..len];
     let tr = &b[5 * k..len - 1];
-    let t = &mut *std::ptr::addr_of_mut!(RGT);
+    let mut t = RGT.lock().expect("river graph split mutex poisoned");
     t.0.clear();
     t.1.clear();
     t.2.clear();
@@ -2070,7 +2095,7 @@ pub unsafe extern "C" fn hp_rg_split(n: usize, k: usize, len: usize) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_rg_col(i: usize) -> *const u8 {
-    let t = &*std::ptr::addr_of!(RGT);
+    let t = RGT.lock().expect("river graph split mutex poisoned");
     let (k, a) = t.3[i];
     match k {
         0 => t.0[a].as_ptr() as *const u8,

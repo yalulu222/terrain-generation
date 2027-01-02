@@ -1,8 +1,8 @@
 // 지형 기복: 융기 계산과 지형 다듬기 단계
-use crate::core_defs::{fw, RNG};
+use crate::core_defs::{fw, rng_state, set_rng_state};
 use crate::erosion_rivers::{hp_interior_relief, hp_old_belts, hp_rift_islands, hp_shape_land};
 use crate::grid::hp_face_noise;
-use crate::river_graph_finish::{field_stage, take_block};
+use crate::river_graph_finish::{field_stage, F64BlockReader};
 use crate::terrain_field::hp_tec_many;
 // t = hp_tec_many(cent) 결과 (26 x k). 호출한 쪽이 한 번 계산해 같이 쓴다
 pub(crate) unsafe extern "C" fn hp_uplift(
@@ -37,11 +37,13 @@ pub(crate) unsafe extern "C" fn hp_uplift(
 }
 
 // ===== 지형 다듬기 지휘부: 융기 → 내륙 기복 → 옛 산맥 → 열곡·섬 → 해안선 → 해수면 =====
-pub(crate) static mut RL_OUT: Vec<f64> = Vec::new();
+pub(crate) static RL_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // 블록: cent f cnOff cnAdj vfOff vfAdj ch stv VH c pUp pInt coreIds pSut volc pRift pShape pm
 // pm = [seed>>>0, 옛 산맥 사용, 요청 물 비율]  출력 = ch U VH OB (k) sea. 옛 산맥의 난수는 env.rnd
 // Dirty field: 지형 기복 단계의 입력(블록, 판 데이터, 난수 상태)이 지난번과 같으면 RL_OUT 을 그대로 쓴다
-pub(crate) static mut RL_KEY: Option<([u64; 2], u32)> = None; // (입력 해시, 계산 뒤 난수 상태)
+thread_local! {
+    static RL_KEY: std::cell::Cell<Option<([u64; 2], u32)>> = const { std::cell::Cell::new(None) };
+}
 pub(crate) unsafe fn mix_in<T: Copy>(h: &mut [u64; 2], v: &[T]) {
     let b = std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v));
     for x in (v.len() as u64).to_le_bytes().iter().chain(b) {
@@ -49,12 +51,11 @@ pub(crate) unsafe fn mix_in<T: Copy>(h: &mut [u64; 2], v: &[T]) {
         h[1] = (h[1].rotate_left(5) ^ *x as u64).wrapping_mul(0x9E3779B97F4A7C15);
     }
 }
-pub(crate) unsafe fn relief_key(input: *const f64, total: usize) -> [u64; 2] {
-    let all = std::slice::from_raw_parts(input, total);
-    let mut at = 0;
+pub(crate) unsafe fn relief_key(input: &[f64]) -> [u64; 2] {
+    let mut blocks = F64BlockReader::new(input);
     let mut h = [0xcbf29ce484222325u64, 0];
-    while at < all.len() {
-        let block = take_block(all, &mut at);
+    while blocks.has_remaining() {
+        let block = blocks.read();
         mix_in(&mut h, &block);
     }
     let w = fw();
@@ -74,26 +75,25 @@ pub(crate) unsafe fn relief_key(input: *const f64, total: usize) -> [u64; 2] {
     mix_in(&mut h, &w.grid_off);
     mix_in(&mut h, &w.grid_idx);
     mix_in(&mut h, &w.rp);
-    mix_in(&mut h, &[RNG]);
+    mix_in(&mut h, &[rng_state()]);
     h
 }
-pub(crate) unsafe extern "C" fn hp_relief_stage(input: *const f64, total: usize) -> usize {
-    let key = relief_key(input, total);
-    let len = (&*std::ptr::addr_of!(RL_OUT)).len();
-    if let Some((k, after)) = RL_KEY {
+pub(crate) unsafe fn hp_relief_stage(input: &[f64]) -> usize {
+    let key = relief_key(input);
+    let len = RL_OUT.lock().expect("relief output mutex poisoned").len();
+    if let Some((k, after)) = RL_KEY.with(std::cell::Cell::get) {
         if k == key && len > 0 {
-            RNG = after;
+            set_rng_state(after);
             return len;
         }
     }
-    let len = relief_compute(input, total);
-    RL_KEY = Some((key, RNG));
+    let len = relief_compute(input);
+    RL_KEY.with(|cache| cache.set(Some((key, rng_state()))));
     len
 }
-pub(crate) unsafe fn relief_compute(input: *const f64, total: usize) -> usize {
-    let all = std::slice::from_raw_parts(input, total);
-    let mut at = 0;
-    let mut next = || take_block(all, &mut at);
+pub(crate) unsafe fn relief_compute(input: &[f64]) -> usize {
+    let mut blocks = F64BlockReader::new(input);
+    let mut next = || blocks.read();
     let (cent, f, cno, cnv, vfo, vfv, _, stv, _, c) =
         (next(), next(), next(), next(), next(), next(), next(), next(), next(), next());
     let (pu, pi, ids, ps, vl, prf, psh, pm) = (next(), next(), next(), next(), next(), next(), next(), next());
@@ -193,7 +193,7 @@ pub(crate) unsafe fn relief_compute(input: *const f64, total: usize) -> usize {
     let m = th.len();
     let at = ((pm[2] * (m - 1) as f64).floor().max(0.0) as usize).min(m - 1);
     let sea = *th.select_nth_unstable_by(at, |a, b| a.total_cmp(b)).1;
-    let out = &mut *std::ptr::addr_of_mut!(RL_OUT);
+    let mut out = RL_OUT.lock().expect("relief output mutex poisoned");
     out.clear();
     for a in [&ch, &u, &vh, &ob, &jt] {
         out.extend_from_slice(a)
@@ -202,5 +202,5 @@ pub(crate) unsafe fn relief_compute(input: *const f64, total: usize) -> usize {
     out.len()
 }
 pub(crate) unsafe extern "C" fn hp_relief_stage_ptr() -> *const f64 {
-    (*std::ptr::addr_of!(RL_OUT)).as_ptr()
+    RL_OUT.lock().expect("relief output mutex poisoned").as_ptr()
 }

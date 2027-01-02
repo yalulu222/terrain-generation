@@ -1,14 +1,16 @@
 // 화면 계산: 지도 투영 표, 타일 집기, 선택 표시 메시
-static mut B: [f64; 256] = [0.0; 256];
-static mut T: [f32; 2049] = [0.0; 2049];
+use std::sync::Mutex;
+
+static B: Mutex<[f64; 256]> = Mutex::new([0.0; 256]);
+static T: Mutex<[f32; 2049]> = Mutex::new([0.0; 2049]);
 #[no_mangle]
 pub unsafe extern "C" fn buf() -> *mut f64 {
-    std::ptr::addr_of_mut!(B) as *mut f64
+    B.lock().expect("extra buffer poisoned").as_mut_ptr()
 }
 #[no_mangle]
 pub unsafe extern "C" fn th_table() -> *const f32 {
     use std::f64::consts::{FRAC_PI_2 as H, PI};
-    let t = &mut *std::ptr::addr_of_mut!(T);
+    let mut t = T.lock().expect("latitude table poisoned");
     for j in 0..=2048 {
         let k = PI * (-H + j as f64 / 2048.0 * PI).sin();
         let (mut lo, mut hi) = (-H, H);
@@ -37,7 +39,7 @@ fn cross(a: V, b: V) -> V {
 // buf: 원점, 방향, 타일 중심, 둘레 점 m개. best 보다 가까운 교차 거리를 돌려준다
 #[no_mangle]
 pub unsafe extern "C" fn ray_fan(m: usize, eps: f64, mut best: f64) -> f64 {
-    let b = &*std::ptr::addr_of!(B);
+    let b = B.lock().expect("extra buffer poisoned");
     let p = |i: usize| -> V { [b[3 * i], b[3 * i + 1], b[3 * i + 2]] };
     let (o, d, a) = (p(0), p(1), p(2));
     for k in 0..m {
@@ -68,7 +70,7 @@ pub unsafe extern "C" fn ray_fan(m: usize, eps: f64, mut best: f64) -> f64 {
 // buf: 중심, 둘레 점 m개 -> buf[128..] 에 부채꼴 삼각형
 #[no_mangle]
 pub unsafe extern "C" fn sel_fan(m: usize) {
-    let b = &mut *std::ptr::addr_of_mut!(B);
+    let mut b = B.lock().expect("extra buffer poisoned");
     for k in 0..m {
         for (j, s) in [0, 1 + k, 1 + (k + 1) % m].iter().enumerate() {
             for c in 0..3 {
@@ -79,19 +81,19 @@ pub unsafe extern "C" fn sel_fan(m: usize) {
 }
 
 // ---- 타일 색칠: JS 는 결과 바이트를 GPU 버퍼에 복사만 한다 ----
-static mut P: Vec<f32> = Vec::new(); // 타일별 입력
-static mut R: Vec<u32> = Vec::new(); // ringStart (n+1)
-static mut O: Vec<u8> = Vec::new(); // 꼭짓점 색
+static P: Mutex<Vec<f32>> = Mutex::new(Vec::new()); // 타일별 입력
+static R: Mutex<Vec<u32>> = Mutex::new(Vec::new()); // ringStart (n+1)
+static O: Mutex<Vec<u8>> = Mutex::new(Vec::new()); // 꼭짓점 색
 #[no_mangle]
 pub unsafe extern "C" fn paint_in(n: usize, w: usize) -> *mut f32 {
-    let p = &mut *std::ptr::addr_of_mut!(P);
+    let mut p = P.lock().expect("paint input poisoned");
     p.clear();
     p.resize(n * w, 0.0);
     p.as_mut_ptr()
 }
 #[no_mangle]
 pub unsafe extern "C" fn paint_rs(n: usize) -> *mut u32 {
-    let r = &mut *std::ptr::addr_of_mut!(R);
+    let mut r = R.lock().expect("paint ring starts poisoned");
     r.clear();
     r.resize(n + 1, 0);
     r.as_mut_ptr()
@@ -119,7 +121,9 @@ fn hsl(h: f64, s: f64, l: f64) -> [f64; 3] {
 // mode 0: 입력=rgb, 1: 조산대(ob,kind), 2: 판(번호), 3: 판 종류(대륙=1)
 #[no_mangle]
 pub unsafe extern "C" fn paint(mode: u32, n: usize) -> *const u8 {
-    let (p, r, o) = (&*std::ptr::addr_of!(P), &*std::ptr::addr_of!(R), &mut *std::ptr::addr_of_mut!(O));
+    let p = P.lock().expect("paint input poisoned");
+    let r = R.lock().expect("paint ring starts poisoned");
+    let mut o = O.lock().expect("paint output poisoned");
     o.clear();
     o.resize(3 * (n + r[n] as usize), 0);
     for i in 0..n {
@@ -152,10 +156,10 @@ pub unsafe extern "C" fn paint(mode: u32, n: usize) -> *const u8 {
 }
 
 // ---- 단계색 화면(강수·습도·기온·응력·열) ----
-static mut S: [f64; 163] = [0.0; 163]; // [단계수0, 단계수1, 부드럽게, 눈금0(값,r,g,b)…, 눈금1…]
+static S: Mutex<[f64; 163]> = Mutex::new([0.0; 163]); // [단계수0, 단계수1, 부드럽게, 눈금0(값,r,g,b)…, 눈금1…]
 #[no_mangle]
 pub unsafe extern "C" fn ramp_stops() -> *mut f64 {
-    std::ptr::addr_of_mut!(S) as *mut f64
+    S.lock().expect("ramp stops poisoned").as_mut_ptr()
 }
 fn mix(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -165,7 +169,7 @@ pub(crate) unsafe fn ramp_tile(t: &[f32]) -> [f64; 3] {
     if t[1] == 2.0 {
         return hex(t[0] as u32);
     }
-    let s = &*std::ptr::addr_of!(S);
+    let s = S.lock().expect("ramp stops poisoned");
     let (m0, m1) = (s[0] as usize, s[1] as usize);
     let st = if t[1] == 0.0 { &s[3..3 + 4 * m0] } else { &s[3 + 4 * m0..3 + 4 * (m0 + m1)] };
     let (v, m) = (t[0] as f64, st.len() / 4);

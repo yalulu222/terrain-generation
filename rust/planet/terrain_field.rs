@@ -455,7 +455,7 @@ pub(crate) fn field(
 //     13 crust_cell(f64) 14 crust_core(f64)
 #[no_mangle]
 pub extern "C" fn hp_fw_set(id: u32, p: usize, n: usize) {
-    let w = fw();
+    let mut w = fw();
     unsafe {
         match id {
             0 => w.grid_off = take::<u32>(p, n),
@@ -496,10 +496,10 @@ pub(crate) unsafe fn opt_q(q: *const f64) -> Option<[f64; 3]> {
 // full results, 26 slots (see tec_out). q may be null -> wp(p) is computed in Rust.
 #[no_mangle]
 pub extern "C" fn hp_tec_point(p: *const f64, q: *const f64, seed: u32, out: *mut f64) {
-    let w = fw();
+    let mut w = fw();
     unsafe {
         let pv = [*p, *p.add(1), *p.add(2)];
-        let t = tec(w, pv, seed, opt_q(q));
+        let t = tec(&mut w, pv, seed, opt_q(q));
         let o = tec_out(&t);
         for j in 0..26 {
             *out.add(j) = o[j];
@@ -516,10 +516,10 @@ pub extern "C" fn hp_field_point(
     rift_w: f64,
     out: *mut f64,
 ) {
-    let w = fw();
+    let mut w = fw();
     unsafe {
         let pv = [*p, *p.add(1), *p.add(2)];
-        let r = field(w, pv, seed, msf, rift_d, rift_w, opt_q(q));
+        let r = field(&mut w, pv, seed, msf, rift_d, rift_w, opt_q(q));
         for j in 0..26 {
             *out.add(j) = r[j];
         }
@@ -530,11 +530,11 @@ pub extern "C" fn hp_field_point(
 
 // batch over many points: writes 26 tec slots per point (same layout as hp_tec_point)
 pub(crate) extern "C" fn hp_tec_many(pts: *const f64, n: usize, out: *mut f64, seed: u32) {
-    let w = fw();
+    let mut w = fw();
     unsafe {
         for k in 0..n {
             let p = [*pts.add(3 * k), *pts.add(3 * k + 1), *pts.add(3 * k + 2)];
-            let t = tec(w, p, seed, None);
+            let t = tec(&mut w, p, seed, None);
             let o = tec_out(&t);
             for j in 0..26 {
                 *out.add(26 * k + j) = o[j];

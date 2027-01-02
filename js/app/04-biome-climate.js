@@ -41,7 +41,7 @@
     var k=wind?'fw':'fc',r=C[k]||(C[k]=window.__hpOwn(flowColorRun(T,wind)));return [r[3*i],r[3*i+1],r[3*i+2]]}
   function curBase(T,i){if(!T.cuv||!T.vp)return hex(T.kind[i]>1?0x77776f:0x24506b);return flowTile(T,i,false)}
   // height above the sea (0-1) -> metres. Knots calibrated on 16 seeds so the AVERAGE land hypsometry matches Earth's (25% < 200 m, 45% < 500 m, 65% < 1 km, 88% < 2 km, 98.5% < 4.5 km); single worlds still differ
-  function elevM(cfg,T,h){var sea=T.world.sea;if(h<=sea+ cfg.C[96])return 0;var r=Math.min(1,(h-sea- cfg.C[97])/(1-sea- cfg.C[98]));return 7500*r*r}   // continuous conversion of native normalized relief; no per-world elevation histogram remap
+  function elevationValues(T){var n=T.ht.length;return rustF64('hp_elevation_batch',[T.ht],n,function(f,p,o){f(p[0],n,T.world.sea,o)})}
   // ---------- climate v3, following the biome-factor notes: 1 climate (temperature, rain, both seasonalities, snow) -> 2 terrain (relief, slope aspect) -> 3 soil (depth, texture, drainage) -> 4 hydrology (groundwater, rivers, flooding, salt coast) -> 5 disturbance (fire) ----------
      // K per km: annual-mean surface stations on mountains (Quito, La Paz, Bogota, Alps) cool ~4-5.5 K/km, less than the 6.5 K/km of free air (sun-heated slopes, massif effect)
   function bioKey(cfg){return [cfg.DV.tundra,cfg.DV.alpine,cfg.DV.wetFl,cfg.DV.wetWl,cfg.DV.desert,cfg.DV.coldDes,cfg.DV.hotT,cfg.DV.steppe,cfg.DV.rainforest,cfg.DV.boreal,cfg.DV.forest,cfg.DV.rainF].join()}

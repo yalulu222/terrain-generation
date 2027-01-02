@@ -1,4 +1,4 @@
-use crate::core_defs::{grid, hp_climate_geometry, hp_wind_rotate, norm, rnd, Grid, Mulberry};
+use crate::core_defs::{climate_geometry, grid, hp_wind_rotate, norm, rnd, Grid, Mulberry};
 use crate::crust_map::hp_crust_map;
 use crate::erosion_rivers::{hp_moist_prep, hp_wind_smooth};
 use crate::fire_biome::hp_ebm_solve;
@@ -531,7 +531,7 @@ pub(crate) unsafe extern "C" fn hp_climate_final(
     let g = grid(s(v, 3 * n), s(nbo, n + 1), s(nbd, m));
     let _ = mv;
     let mut geo = vec![0.0; 7 * n];
-    hp_climate_geometry(v, n, c[1455], geo.as_mut_ptr());
+    climate_geometry(s(v, 3 * n), c[1455], &mut geo);
     let (ew, north, lf) = (&geo[..3 * n], &geo[3 * n..6 * n], &geo[6 * n..]);
     let y: Vec<f64> = (0..n).map(|i| g.v[3 * i + 1]).collect();
     let mut ci = vec![0.0; 4 * n];
@@ -627,7 +627,7 @@ pub(crate) unsafe extern "C" fn hp_climate_final(
 }
 
 // ===== 바다·대륙 이름 붙이기 (JS seaMap / landMap) =====
-pub(crate) static mut MAPS_JSON: String = String::new();
+pub(crate) static MAPS_JSON: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 pub(crate) fn word(rr: &mut Mulberry, sy: &[&str], p: f64) -> String {
     let ln = 2 + if rr.next() < p { 1 } else { 0 };
     (0..ln).map(|_| sy[(rr.next() * sy.len() as f64).floor() as usize]).collect()
@@ -661,7 +661,7 @@ pub unsafe extern "C" fn hp_maps(
     let (off, adj, kind, ac, c) = (s(off, n + 1), s(adj, m), s(kind, n), s(ac, n), s(c, nc));
     let nb = |i: usize| adj[off[i] as usize..off[i + 1] as usize].iter().map(|&x| x as usize);
     let fill = || {
-        let b = ib();
+        let mut b = ib();
         b.clear();
         b.extend(off.iter().map(|&x| x as i32));
         b.extend(adj.iter().map(|&x| x as i32));
@@ -896,16 +896,16 @@ pub unsafe extern "C" fn hp_maps(
     }
     js.push_str("]}");
     let l = js.len();
-    *std::ptr::addr_of_mut!(MAPS_JSON) = js;
+    *MAPS_JSON.lock().expect("maps JSON mutex poisoned") = js;
     l
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_maps_ptr() -> *const u8 {
-    (*std::ptr::addr_of!(MAPS_JSON)).as_ptr()
+    MAPS_JSON.lock().expect("maps JSON mutex poisoned").as_ptr()
 }
 
 // ===== 판 생성 지휘부 (JS world). 난수는 Rust rnd() (시작할 때 hp_rng_swap(seed+1)) =====
-pub(crate) static mut PL_OUT: Vec<f64> = Vec::new();
+pub(crate) static PL_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // p = [seed, NP, mode, plateWob, share, cells, cores, shape, mt 12개]
 // out = [NP, hasCrust, cores, pl, gt, op, cv, sh, stress, shear, src, dd, other (각 m), vel 3m, tensor 6m, crust 4m, 판마다 wx wy wz s c t area 인접수 인접...]
 pub(crate) unsafe extern "C" fn hp_plates(
@@ -922,16 +922,15 @@ pub(crate) unsafe extern "C" fn hp_plates(
     let (rp, c, p) = (sl(rpp, 3 * m), sl(cp, nc), sl(pp, 20));
     let off: Vec<i32> = sl(nbo, m + 1).iter().map(|&x| x as i32).collect();
     let adj: Vec<i32> = sl(nbd, e).iter().map(|&x| x as i32).collect();
-    let buf = std::ptr::addr_of_mut!(BUF);
     let set_i = |parts: &[&[i32]]| {
-        let b = ib();
+        let mut b = ib();
         b.clear();
         for q in parts {
             b.extend_from_slice(q)
         }
     };
     let set_b = |parts: &[&[f64]]| {
-        let b = &mut *buf;
+        let mut b = BUF.lock().expect("grid buffer mutex poisoned");
         b.clear();
         for q in parts {
             b.extend_from_slice(q)
@@ -1009,7 +1008,7 @@ pub(crate) unsafe extern "C" fn hp_plates(
     set_i(&[&off, &adj, &ids, &target]);
     shape(m, e, np0, seed as i64 as u32);
     let mut pl: Vec<i32> = ib()[..m].to_vec();
-    let gt: Vec<f64> = (&*buf)[..m].iter().map(|&x| x as f32 as f64).collect();
+    let gt: Vec<f64> = BUF.lock().expect("grid buffer mutex poisoned")[..m].iter().map(|&x| x as f32 as f64).collect();
     if p[3] > 0.0 {
         set_b(&[rp]);
         set_i(&[&off, &adj, &pl, &ids]);
@@ -1093,7 +1092,7 @@ pub(crate) unsafe extern "C" fn hp_plates(
         ten.as_mut_ptr(),
         src.as_mut_ptr(),
     );
-    let out = &mut *std::ptr::addr_of_mut!(PL_OUT);
+    let mut out = PL_OUT.lock().expect("plates output mutex poisoned");
     out.clear();
     out.extend_from_slice(&[np as f64, if has { 1.0 } else { 0.0 }, cores]);
     out.extend(pl.iter().map(|&x| x as f64));
@@ -1147,7 +1146,7 @@ pub(crate) unsafe extern "C" fn hp_plates(
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_plates_ptr() -> *const f64 {
-    (*std::ptr::addr_of!(PL_OUT)).as_ptr()
+    PL_OUT.lock().expect("plates output mutex poisoned").as_ptr()
 }
 
 // ===== 샘플 격자 · 화산 격자 · 융기 (JS buildFieldSampleMap / volcanoIndex / U 계산) =====
@@ -1181,7 +1180,7 @@ pub(crate) unsafe extern "C" fn hp_sample_map(fine: usize, cf: usize, out: *mut 
         }
     }
 }
-pub(crate) static mut VG_OUT: Vec<f64> = Vec::new();
+pub(crate) static VG_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // v = 화산마다 (x,y,z,R). 반환: [gridOff 8001, gridIds...]
 pub(crate) unsafe extern "C" fn hp_vol_grid(v: *const f64, nv: usize, c: *const f64) -> usize {
     let v = std::slice::from_raw_parts(v, 4 * nv);
@@ -1200,7 +1199,7 @@ pub(crate) unsafe extern "C" fn hp_vol_grid(v: *const f64, nv: usize, c: *const 
             }
         }
     }
-    let o = &mut *std::ptr::addr_of_mut!(VG_OUT);
+    let mut o = VG_OUT.lock().expect("volcano grid mutex poisoned");
     o.clear();
     let mut t = 0;
     for l in &g {
@@ -1214,6 +1213,6 @@ pub(crate) unsafe extern "C" fn hp_vol_grid(v: *const f64, nv: usize, c: *const 
     o.len()
 }
 pub(crate) unsafe extern "C" fn hp_vol_grid_ptr() -> *const f64 {
-    (*std::ptr::addr_of!(VG_OUT)).as_ptr()
+    VG_OUT.lock().expect("volcano grid mutex poisoned").as_ptr()
 }
 // p = [upOcean, upBase, upPress, upColl, upW, upFine, upReg]

@@ -1,3 +1,4 @@
+use crate::constant_names as k;
 use crate::core_defs::{cross, fd_cos, fd_sin, fw, hyp3, mix, norm, Col, Rgb, C, CLIM};
 use crate::crust_map::VO_OUT;
 use crate::erosion_rivers::{hp_coast_current, rb_n};
@@ -286,7 +287,8 @@ pub unsafe extern "C" fn hp_norm_boost(na: *mut f32, pos: *const f32, n: usize) 
 pub unsafe extern "C" fn hp_report(land: *const f64, n: usize, out: *mut f64) {
     let land = std::slice::from_raw_parts(land, n);
     let o = std::slice::from_raw_parts_mut(out, 30);
-    let cl = &(*std::ptr::addr_of!(CLIM)).1;
+    let climate = CLIM.lock().expect("climate store mutex poisoned");
+    let cl = &climate.1;
     for x in o.iter_mut() {
         *x = 0.0;
     }
@@ -317,6 +319,41 @@ pub unsafe extern "C" fn hp_report(land: *const f64, n: usize, out: *mut f64) {
     o[3] = at(0.9);
     o[4] = r.last().copied().unwrap_or(0.0);
 }
+pub(crate) fn elevation_m(height: f64, sea: f64, c: &[f64]) -> f64 {
+    if height <= sea + c[k::ELEVATION_ZERO_CUTOFF] {
+        0.0
+    } else {
+        let raw = (height - sea - c[k::ELEVATION_OFFSET]) / (1.0 - sea - c[k::ELEVATION_SCALE]);
+        let r = if raw.is_nan() { raw } else { raw.min(1.0) };
+        7500.0 * r * r
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hp_elevation_batch(height: *const f64, n: usize, sea: f64, out: *mut f64) {
+    let c = &*C.0.get();
+    let height = std::slice::from_raw_parts(height, n);
+    let out = std::slice::from_raw_parts_mut(out, n);
+    for (out, &height) in out.iter_mut().zip(height) {
+        *out = elevation_m(height, sea, c);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hp_land_class(height: f64, sea: f64) -> u32 {
+    let c = &*C.0.get();
+    let elevation = elevation_m(height, sea, c);
+    let mut class = 0;
+    for boundary in [200.0, 700.0, 2000.0, 4500.0, c[k::LAND_CLASS_HIGH_CUTOFF]] {
+        if elevation >= boundary {
+            class += 1;
+        } else {
+            break;
+        }
+    }
+    class
+}
+
 // inp: 타일당 [해발 m, 육지 0/1, 대륙 번호] · th: 등급 경계 5개 · out: (ids+1)*5, 첫 줄은 번호 없음(-1)
 #[no_mangle]
 pub unsafe extern "C" fn hp_land_dist(inp: *const f64, n: usize, th: *const f64, ids: usize, out: *mut f64) {
@@ -618,7 +655,7 @@ pub extern "C" fn hp_ico(n: usize) {
         [9, 8, 1],
     ];
     unsafe {
-        let a = &mut *std::ptr::addr_of_mut!(IN);
+        let mut a = IN.lock().expect("icosahedron input mutex poisoned");
         for i in 0..12 {
             let l = hyp3(v[i]);
             for d in 0..3 {
@@ -635,10 +672,10 @@ pub extern "C" fn hp_ico(n: usize) {
 }
 
 // 격자 준비: 0 극 보정 정점, 1 흔든 정점, 2 타일 중심, 3 흔들기 전 타일 중심. 면은 GRID_F 에 보관
-static mut GRID: [Vec<f64>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-static mut GRID_F: Vec<u32> = Vec::new();
+static GRID: std::sync::Mutex<[Vec<f64>; 4]> = std::sync::Mutex::new([Vec::new(), Vec::new(), Vec::new(), Vec::new()]);
+static GRID_F: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 // 꼭짓점별 면 목록: 앞 n+1 칸은 시작 위치, 뒤는 면 번호(면 순서대로)
-static mut GRID_VF: Vec<u32> = Vec::new();
+static GRID_VF: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 fn vertex_faces(n: usize, f: &[u32]) -> Vec<u32> {
     let mut off = vec![0u32; n + 1];
     for &v in f {
@@ -658,7 +695,7 @@ fn vertex_faces(n: usize, f: &[u32]) -> Vec<u32> {
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_grid_vf() -> *const u32 {
-    (&*std::ptr::addr_of!(GRID_VF)).as_ptr()
+    GRID_VF.lock().expect("vertex-face index mutex poisoned").as_ptr()
 }
 fn centroids(v: &[f64], f: &[u32]) -> Vec<f64> {
     let mut out = Vec::with_capacity(f.len());
@@ -675,44 +712,45 @@ fn centroids(v: &[f64], f: &[u32]) -> Vec<f64> {
 pub unsafe extern "C" fn hp_grid_prep(level: usize, jit: u32, seed: f64) {
     hp_ico(level);
     let c = &*std::ptr::addr_of!(C);
-    let mut v0 = (&*std::ptr::addr_of!(V)).clone();
+    let mut v0 = V.lock().expect("icosahedron vertices mutex poisoned").clone();
     for p in v0.chunks_exact_mut(3) {
         if p[1].abs() > c[1881] {
             p.copy_from_slice(&norm([p[0] + c[1882], p[1], p[2] + c[1883]]));
         }
     }
-    let f = (&*std::ptr::addr_of!(F)).clone();
+    let f = F.lock().expect("icosahedron faces mutex poisoned").clone();
     let v = if jit != 0 {
-        *std::ptr::addr_of_mut!(JIT) = v0.clone();
+        *JIT.lock().expect("jitter buffer mutex poisoned") = v0.clone();
         hp_jitter(level as f64, seed);
-        std::mem::take(&mut *std::ptr::addr_of_mut!(JIT))
+        std::mem::take(&mut *JIT.lock().expect("jitter buffer mutex poisoned"))
     } else {
         v0.clone()
     };
     let cent = centroids(&v, &f);
     let cent0 = centroids(&v0, &f);
     let v0_len = v0.len() / 3;
-    *std::ptr::addr_of_mut!(GRID) = [v0, v, cent, cent0];
-    *std::ptr::addr_of_mut!(GRID_VF) = vertex_faces(v0_len, &f);
-    *std::ptr::addr_of_mut!(GRID_F) = f;
+    *GRID.lock().expect("grid data mutex poisoned") = [v0, v, cent, cent0];
+    *GRID_VF.lock().expect("vertex-face index mutex poisoned") = vertex_faces(v0_len, &f);
+    *GRID_F.lock().expect("grid faces mutex poisoned") = f;
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_grid_ptr(i: usize) -> *const f64 {
-    (&*std::ptr::addr_of!(GRID))[i].as_ptr()
+    GRID.lock().expect("grid data mutex poisoned")[i].as_ptr()
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_grid_len(i: usize) -> usize {
-    (&*std::ptr::addr_of!(GRID))[i].len()
+    GRID.lock().expect("grid data mutex poisoned")[i].len()
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_grid_faces() -> *const u32 {
-    (&*std::ptr::addr_of!(GRID_F)).as_ptr()
+    GRID_F.lock().expect("grid faces mutex poisoned").as_ptr()
 }
 // 준비해 둔 격자를 저장소 0(정점), 1(면)에 넣음
 #[no_mangle]
 pub unsafe extern "C" fn hp_grid_store() {
-    let v = &(&*std::ptr::addr_of!(GRID))[0];
-    let f: Vec<f64> = (&*std::ptr::addr_of!(GRID_F)).iter().map(|&x| x as f64).collect();
+    let grid = GRID.lock().expect("grid data mutex poisoned");
+    let v = &grid[0];
+    let f: Vec<f64> = GRID_F.lock().expect("grid faces mutex poisoned").iter().map(|&x| x as f64).collect();
     hp_store_set(0, v.as_ptr(), v.len());
     hp_store_set(1, f.as_ptr(), f.len());
 }
@@ -775,11 +813,11 @@ pub(crate) unsafe extern "C" fn hp_lake_temp(
 }
 
 // ===== tile jitter (tangential noise displacement), in place =====
-pub(crate) static mut JIT: Vec<f64> = Vec::new();
+pub(crate) static JIT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 #[no_mangle]
 pub extern "C" fn hp_jitter(level: f64, seed: f64) {
     let s = seed as i64 as u32;
-    let b = unsafe { &mut *std::ptr::addr_of_mut!(JIT) };
+    let mut b = JIT.lock().expect("jitter buffer mutex poisoned");
     let k = level * C[3];
     let a = C[7] / level;
     for p in b.chunks_exact_mut(3) {
@@ -799,7 +837,7 @@ pub extern "C" fn hp_jitter(level: f64, seed: f64) {
 }
 
 // ===== glacier colour and sea-ice latitude threshold =====
-pub(crate) static mut GLAC: [f64; 3] = [0.0; 3];
+pub(crate) static GLAC: std::sync::Mutex<[f64; 3]> = std::sync::Mutex::new([0.0; 3]);
 #[no_mangle]
 pub extern "C" fn hp_glac_col(x: f64, y: f64, z: f64, seed: f64) -> *const f64 {
     let f = fbm3(x * 9.0 + 2.0, y * 9.0, z * 9.0 + 5.0, seed as i64 as u32);
@@ -807,13 +845,11 @@ pub extern "C" fn hp_glac_col(x: f64, y: f64, z: f64, seed: f64) -> *const f64 {
     let t = t * t * (3.0 - 2.0 * t);
     let a = [234.0 / 255.0, 244.0 / 255.0, 250.0 / 255.0];
     let b = [201.0 / 255.0, 224.0 / 255.0, 238.0 / 255.0];
-    unsafe {
-        let o = &mut *std::ptr::addr_of_mut!(GLAC);
-        for i in 0..3 {
-            o[i] = a[i] + (b[i] - a[i]) * t;
-        }
-        o.as_ptr()
+    let mut o = GLAC.lock().expect("glacier color mutex poisoned");
+    for i in 0..3 {
+        o[i] = a[i] + (b[i] - a[i]) * t;
     }
+    o.as_ptr()
 }
 #[no_mangle]
 pub extern "C" fn hp_glac_lat(x: f64, y: f64, z: f64, seed: f64) -> f64 {
@@ -1108,7 +1144,7 @@ pub unsafe extern "C" fn hp_map_rivers(
 }
 // ===== world generation director: relief -> erosion -> climate/tiles -> rivers. Arrays between stages stay in Rust (store slots 10..).
 // Packed blocks refer to those slots; the values below mark scalars that are only known after an earlier stage.
-pub(crate) static mut WR_PRE: Vec<f64> = Vec::new();
+pub(crate) static WR_PRE: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 
 // plate / crust labels and volcano marks. WR_PRE = pl stv gtv crust crustCell crustCore VT VS CK CR AC belt (n each)
 pub(crate) unsafe fn w_pre(
@@ -1123,8 +1159,8 @@ pub(crate) unsafe fn w_pre(
     seed: u32,
     n: usize,
 ) {
-    let v = (&(*std::ptr::addr_of!(STORE)))[0].wide();
-    let pre = &mut *std::ptr::addr_of_mut!(WR_PRE);
+    let v = STORE.lock().expect("mesh store mutex poisoned")[0].wide();
+    let mut pre = WR_PRE.lock().expect("world pre-stage mutex poisoned");
     pre.clear();
     pre.resize(12 * n, 0.0);
     hp_tile_labels(v.as_ptr(), wpl, wst, wgt, nw, seed, n, pre.as_mut_ptr());
@@ -1184,6 +1220,7 @@ pub unsafe extern "C" fn hp_world_run(
     out: *mut f64,
 ) {
     use std::slice::from_raw_parts as sl;
+    let (rel, ero, til, riv) = (sl(rel, nrel), sl(ero, nero), sl(til, ntil), sl(riv, nriv));
     mark(0);
     // 2단계: 판 결과(pl, gt, stress)는 hp_plates 버퍼에서 직접 읽음 (JS 를 거치지 않음)
     let (wpl, wgt, wst) = {
@@ -1193,7 +1230,7 @@ pub unsafe extern "C" fn hp_world_run(
     };
     // 화산 목록도 Rust 가 만든 VO_OUT 에서 직접 읽음: p, R, t, o
     let vl: Vec<f64> = {
-        let vo = &*std::ptr::addr_of!(VO_OUT);
+        let vo = VO_OUT.lock().expect("volcano output mutex poisoned");
         assert!(vo.len() >= 19 * nvl);
         (0..nvl)
             .flat_map(|q| {
@@ -1205,7 +1242,7 @@ pub unsafe extern "C" fn hp_world_run(
     };
     w_pre(wpl.as_ptr(), wst.as_ptr(), wgt.as_ptr(), nw, vl.as_ptr(), nvl, c, nc, seed, n);
     mark(1);
-    hp_relief_stage(rel, nrel);
+    hp_relief_stage(rel);
     let r = sl(hp_relief_stage_ptr(), 5 * k + 1);
     let sea = r[5 * k];
     let ch = w_f32(&r[..k]);
@@ -1216,9 +1253,8 @@ pub unsafe extern "C" fn hp_world_run(
     w_put(14, &w_f32(&r[4 * k..5 * k]));
     {
         let ob = w_f32(&r[3 * k..4 * k]);
-        let st = &(*std::ptr::addr_of!(STORE));
         let (vfo, vfv) = (nb_f64(2), nb_f64(3));
-        let pre = &mut *std::ptr::addr_of_mut!(WR_PRE);
+        let mut pre = WR_PRE.lock().expect("world pre-stage mutex poisoned");
         for t in 0..n {
             let (a, b) = (vfo[t] as usize, vfo[t + 1] as usize);
             let mut s = 0.0;
@@ -1229,8 +1265,8 @@ pub unsafe extern "C" fn hp_world_run(
         }
     }
     mark(2);
-    let e = w_fill(sl(ero, nero), W_SEA, sea);
-    let el = hp_erosion_stage(e.as_ptr(), e.len());
+    let e = w_fill(ero, W_SEA, sea);
+    let el = hp_erosion_stage(&e);
     let r = sl(hp_erosion_stage_ptr(), el);
     let at = 9 * n + 1;
     let ch = w_f32(&r[at..at + k]);
@@ -1240,8 +1276,8 @@ pub unsafe extern "C" fn hp_world_run(
     w_put(15, &w_f32(&r[at + 2 * k..at + 3 * k]));
     mark(3);
     let cut = sea - 200.0 / (11000.0 / c1643.max(sea));
-    let t = w_fill(&w_fill(sl(til, ntil), W_SEA, sea), W_CUT, cut);
-    let tl = hp_tile_stage(t.as_ptr(), t.len());
+    let t = w_fill(&w_fill(til, W_SEA, sea), W_CUT, cut);
+    let tl = hp_tile_stage(&t);
     let r = sl(hp_tile_stage_ptr(), tl);
     let mut at = 18 * n;
     let mut take = |m: usize| {
@@ -1263,20 +1299,20 @@ pub unsafe extern "C" fn hp_world_run(
     w_put(21, &w_f32(&r[13 * n..14 * n]));
     let lcnt = ch.iter().filter(|&&h| h >= sea).count() as f64;
     mark(4);
-    let v = w_fill(&w_fill(&w_fill(sl(riv, nriv), W_SEA, sea), W_RUNMM, runmm), W_LCNT, lcnt);
-    let vl = hp_river_stage(v.as_ptr(), v.len());
+    let v = w_fill(&w_fill(&w_fill(riv, W_SEA, sea), W_RUNMM, runmm), W_LCNT, lcnt);
+    let vl = hp_river_stage(&v);
     mark(5);
     {
-        let pre = &*std::ptr::addr_of!(WR_PRE);
+        let pre = WR_PRE.lock().expect("world pre-stage mutex poisoned");
         let t = std::slice::from_raw_parts(hp_tile_stage_ptr(), tl);
         let r = std::slice::from_raw_parts(hp_river_stage_ptr(), vl);
-        world_keep(pre, t, r, n, k);
+        world_keep(&pre, t, r, n, k);
     }
     // World 저장소로 옮긴 뒤 단계별 임시 버퍼는 반납 (강 단계는 JS 가 읽는 머리값 4개만 남김)
-    *std::ptr::addr_of_mut!(WR_PRE) = Vec::new();
-    *std::ptr::addr_of_mut!(TS_OUT) = Vec::new();
+    WR_PRE.lock().expect("world pre-stage mutex poisoned").clear();
+    TS_OUT.lock().expect("terrain stage output mutex poisoned").clear();
     {
-        let r = &mut *std::ptr::addr_of_mut!(RS_OUT);
+        let mut r = RS_OUT.lock().expect("river stage output mutex poisoned");
         r.truncate(4);
         r.shrink_to_fit();
     }
@@ -1295,11 +1331,11 @@ pub unsafe extern "C" fn hp_coast_stored(
     n: usize,
     out: *mut f64,
 ) {
-    let st = &*std::ptr::addr_of!(STORE);
-    let tl = &*std::ptr::addr_of!(TILE);
+    let tl = TILE.lock().expect("tile store mutex poisoned");
     let (kind, lk) = (tl[0].wide(), tl[1].wide());
     let (nbo, nbv) = (nb_f64(4), nb_f64(5));
-    let (v28, f1) = ((&*std::ptr::addr_of!(STORE))[28].wide(), (&*std::ptr::addr_of!(STORE))[1].wide());
+    let store = STORE.lock().expect("mesh store mutex poisoned");
+    let (v28, f1) = (store[28].wide(), store[1].wide());
     hp_coast_current(nbo.as_ptr(), nbv.as_ptr(), v28.as_ptr(), kind.as_ptr(), lk.as_ptr(), wd, cu, p, m_adj, n, out);
 }
 // mesh buffers from the stored world: V F vfOff vfAdj (slots 0-6 topology) and the tile values in slots 28-36
@@ -1312,9 +1348,8 @@ pub unsafe extern "C" fn hp_mesh_stored(
     m: usize,
     out: *mut f64,
 ) {
-    let st = &*std::ptr::addr_of!(STORE);
     let mut ti = vec![0.0f64; 6 * n];
-    let tl = &*std::ptr::addr_of!(TILE);
+    let tl = TILE.lock().expect("tile store mutex poisoned");
     for i in 0..n {
         ti[6 * i] = tl[2].at(i);
         ti[6 * i + 1] = tl[0].at(i);
@@ -1325,7 +1360,8 @@ pub unsafe extern "C" fn hp_mesh_stored(
     }
     let (nbo, nbv) = (nb_f64(4), nb_f64(5));
     let (vfo, vfv) = (nb_f64(2), nb_f64(3));
-    let (v28, f1) = ((&*std::ptr::addr_of!(STORE))[28].wide(), (&*std::ptr::addr_of!(STORE))[1].wide());
+    let store = STORE.lock().expect("mesh store mutex poisoned");
+    let (v28, f1) = (store[28].wide(), store[1].wide());
     hp_mesh(
         v28.as_ptr(),
         cent,
@@ -1346,7 +1382,7 @@ pub unsafe extern "C" fn hp_mesh_stored(
 // generate 1단계: 저장소의 면 목록(slot 1)에서 면 이웃(3,4)과 타일 이웃(7,8)을 만들어 Rust 에 보관
 #[no_mangle]
 pub unsafe extern "C" fn hp_gen_topology(n: usize, k: usize) {
-    let st = &mut *std::ptr::addr_of_mut!(STORE);
+    let mut st = STORE.lock().expect("mesh store mutex poisoned");
     if st.len() < 9 {
         st.resize_with(9, Col::empty)
     }
@@ -1389,7 +1425,7 @@ pub unsafe extern "C" fn hp_gen_topology(n: usize, k: usize) {
         na.extend(nb[i][..d[i]].iter().map(|&x| x as f64));
         no.push(na.len() as f64)
     }
-    let nb = &mut *std::ptr::addr_of_mut!(NB);
+    let mut nb = NB.lock().expect("neighbor store mutex poisoned");
     nb[0] = co.iter().map(|&x| x as u32).collect();
     nb[1] = ca.iter().map(|&x| x as u32).collect();
     nb[4] = no.iter().map(|&x| x as u32).collect();
@@ -1398,25 +1434,25 @@ pub unsafe extern "C" fn hp_gen_topology(n: usize, k: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn hp_store_ptr(i: usize) -> *const f64 {
     if i >= 3 && i <= 8 {
-        return (&*std::ptr::addr_of!(NB))[i - 3].as_ptr() as *const f64;
+        return NB.lock().expect("neighbor store mutex poisoned")[i - 3].as_ptr() as *const f64;
     }
-    let s = &mut *std::ptr::addr_of_mut!(STORE_SCRATCH);
-    *s = (&*std::ptr::addr_of!(STORE))[i].wide();
+    let mut s = STORE_SCRATCH.lock().expect("mesh scratch mutex poisoned");
+    *s = STORE.lock().expect("mesh store mutex poisoned")[i].wide();
     s.as_ptr()
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_store_len(i: usize) -> usize {
     if i >= 3 && i <= 8 {
-        return (&*std::ptr::addr_of!(NB))[i - 3].len();
+        return NB.lock().expect("neighbor store mutex poisoned")[i - 3].len();
     }
-    (&*std::ptr::addr_of!(STORE))[i].len()
+    STORE.lock().expect("mesh store mutex poisoned")[i].len()
 }
 
 // 2단계: 저해상도 지형이 읽는 판 배열을 PL_OUT 에서 바로 채움 (JS 객체를 거치지 않음)
 #[no_mangle]
 pub unsafe extern "C" fn hp_fw_from_plates(m: usize) {
     let b = std::slice::from_raw_parts(hp_plates_ptr(), 3 + 23 * m);
-    let w = fw();
+    let mut w = fw();
     let at = |k: usize| &b[3 + k * m..3 + (k + 1) * m];
     let int = |k: usize| at(k).iter().map(|&x| x as i32).collect::<Vec<i32>>();
     let f32s = |k: usize| at(k).iter().map(|&x| x as f32).collect::<Vec<f32>>();
@@ -1436,11 +1472,11 @@ pub unsafe extern "C" fn hp_fw_from_plates(m: usize) {
 
 // 3단계: 지형 기복 입력(화산 봉우리 45, 화산체 46, 충돌대 핵 47)을 Rust 가 저장소에 만듦
 pub(crate) unsafe extern "C" fn hp_gen_relief_inputs(nvl: usize, m: usize, sut: u32) {
-    let st = &mut *std::ptr::addr_of_mut!(STORE);
+    let mut st = STORE.lock().expect("mesh store mutex poisoned");
     if st.len() < 48 {
         st.resize_with(48, Col::empty)
     }
-    let vo = &*std::ptr::addr_of!(VO_OUT);
+    let vo = VO_OUT.lock().expect("volcano output mutex poisoned");
     let on = |x: f64| x == x && x != 0.0;
     let (mut pk, mut vol) = (Vec::new(), Vec::with_capacity(16 * nvl));
     for q in 0..nvl {
@@ -1516,7 +1552,7 @@ impl Col {
         (0..self.len()).map(|i| self.at(i)).collect()
     }
 }
-pub(crate) static mut WORLD_STORE: Vec<Col> = Vec::new();
+pub(crate) static WORLD_STORE: std::sync::Mutex<Vec<Col>> = std::sync::Mutex::new(Vec::new());
 pub(crate) fn world_split<'a>(pre: &'a [f64], t: &'a [f64], r: &'a [f64], n: usize, k: usize) -> Vec<&'a [f64]> {
     struct C<'a>(&'a [f64], usize);
     impl<'a> C<'a> {
@@ -1566,15 +1602,15 @@ pub(crate) fn world_split<'a>(pre: &'a [f64], t: &'a [f64], r: &'a [f64], n: usi
     w
 }
 pub(crate) unsafe fn world_keep(pre: &[f64], t: &[f64], r: &[f64], n: usize, k: usize) {
-    *std::ptr::addr_of_mut!(WORLD_STORE) = world_split(pre, t, r, n, k)
+    *WORLD_STORE.lock().expect("world store mutex poisoned") = world_split(pre, t, r, n, k)
         .into_iter()
         .enumerate()
         // 29 ch, 36 prA, 42 riv 는 생성 뒤 아무도 읽지 않으므로 버린다(순번은 유지)
         .map(|(i, c)| Col::pack(if matches!(i, 29 | 36 | 42) { &c[..0] } else { c }))
         .collect();
     // 타일 필드(kind lk ht dl pl cc)는 JS를 거치지 않고 f32 한 벌로 둔다
-    let w = &*std::ptr::addr_of!(WORLD_STORE);
-    let tile = &mut *std::ptr::addr_of_mut!(TILE);
+    let w = WORLD_STORE.lock().expect("world store mutex poisoned");
+    let mut tile = TILE.lock().expect("tile store mutex poisoned");
     tile.clear();
     for (dst, src) in [34, 35, 33, 32, 0, 4].into_iter().enumerate() {
         tile.push(Col::pack(
@@ -1592,7 +1628,7 @@ pub(crate) unsafe fn world_keep(pre: &[f64], t: &[f64], r: &[f64], n: usize, k: 
 // 저장 자료형 그대로 읽기: kind 0 u8, 1 i32, 2 f32, 3 f64
 #[no_mangle]
 pub unsafe extern "C" fn hp_world_kind(id: usize) -> u32 {
-    match (&(*std::ptr::addr_of!(WORLD_STORE)))[id] {
+    match WORLD_STORE.lock().expect("world store mutex poisoned")[id] {
         Col::U8(_) => 0,
         Col::I32(_) => 1,
         Col::F32(_) => 2,
@@ -1601,7 +1637,7 @@ pub unsafe extern "C" fn hp_world_kind(id: usize) -> u32 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_world_col(id: usize) -> *const u8 {
-    match &(&(*std::ptr::addr_of!(WORLD_STORE)))[id] {
+    match &WORLD_STORE.lock().expect("world store mutex poisoned")[id] {
         Col::U8(v) => v.as_ptr(),
         Col::I32(v) => v.as_ptr() as *const u8,
         Col::F32(v) => v.as_ptr() as *const u8,
@@ -1610,11 +1646,12 @@ pub unsafe extern "C" fn hp_world_col(id: usize) -> *const u8 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_world_len(id: usize) -> usize {
-    (&(*std::ptr::addr_of!(WORLD_STORE)))[id].len()
+    WORLD_STORE.lock().expect("world store mutex poisoned")[id].len()
 }
 
 // ===== 판 격자(rp, 공간 해시)는 Rust 가 만들고 보관. JS 왕복 없음 =====
-pub(crate) static mut PLATE_GRID: (Vec<u32>, Vec<u32>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
+pub(crate) static PLATE_GRID: std::sync::Mutex<(Vec<u32>, Vec<u32>, Vec<f64>)> =
+    std::sync::Mutex::new((Vec::new(), Vec::new(), Vec::new()));
 pub(crate) unsafe extern "C" fn hp_plate_grid(rp: *const f64, len: usize, c: *const f64, out: *mut f64) {
     let rp = std::slice::from_raw_parts(rp, len);
     let c = std::slice::from_raw_parts(c, 3);
@@ -1647,13 +1684,13 @@ pub(crate) unsafe extern "C" fn hp_plate_grid(rp: *const f64, len: usize, c: *co
         }
     }
     *out = idx.len() as f64;
-    *std::ptr::addr_of_mut!(PLATE_GRID) = (off, idx, rp.to_vec());
+    *PLATE_GRID.lock().expect("plate grid mutex poisoned") = (off, idx, rp.to_vec());
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn hp_plate_grid_apply() {
-    let g = &*std::ptr::addr_of!(PLATE_GRID);
-    let w = fw();
+    let g = PLATE_GRID.lock().expect("plate grid mutex poisoned");
+    let mut w = fw();
     w.grid_off = g.0.clone();
     w.grid_idx = g.1.clone();
     w.rp = g.2.clone();
@@ -1664,8 +1701,8 @@ pub unsafe extern "C" fn hp_plate_grid_apply() {
 pub unsafe extern "C" fn hp_mesh_run(n: usize, m: usize, rlx: u32, sea: f64, seed: f64, cc: u32, out: *mut f64) {
     let c = &*std::ptr::addr_of!(C);
     let k9 = [rlx as f64, sea, seed, c[1876], c[1877], c[1878], c[1879], c[1880], c[1885], c[1886], cc as f64];
-    let m_adj = (&*std::ptr::addr_of!(NB))[5].len();
-    hp_mesh_stored((&*std::ptr::addr_of!(GRID))[2].as_ptr(), k9.as_ptr(), m_adj, n, m, out);
+    let m_adj = NB.lock().expect("neighbor store mutex poisoned")[5].len();
+    hp_mesh_stored(GRID.lock().expect("grid data mutex poisoned")[2].as_ptr(), k9.as_ptr(), m_adj, n, m, out);
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_coast_run(n: usize, level: f64, reach: f64, wind: f64, air: f64, wt: f64, out: *mut f64) {
@@ -1673,7 +1710,7 @@ pub unsafe extern "C" fn hp_coast_run(n: usize, level: f64, reach: f64, wind: f6
     let round = |x: f64| (x + 0.5).floor();
     let ha = round((round(c[88] * level / c[89]) + 1.0) * reach).max(1.0);
     let hm = round(c[86] * level / c[87]).max(3.0).max(ha);
-    let w = &*std::ptr::addr_of!(WORLD_STORE);
+    let w = WORLD_STORE.lock().expect("world store mutex poisoned");
     let (wd, cu) = (w[13].wide(), w[14].wide());
     let mut w4 = vec![0.0; 4 * n];
     for i in 0..n {
@@ -1681,7 +1718,7 @@ pub unsafe extern "C" fn hp_coast_run(n: usize, level: f64, reach: f64, wind: f6
         w4[4 * i + 1..4 * i + 4].copy_from_slice(&wd[3 * i..3 * i + 3]);
     }
     let p = [hm, ha, c[90], level, wind, air, wt];
-    let m_adj = (&*std::ptr::addr_of!(NB))[5].len();
+    let m_adj = NB.lock().expect("neighbor store mutex poisoned")[5].len();
     hp_coast_stored(w4.as_ptr(), cu.as_ptr(), p.as_ptr(), m_adj, n, out);
 }
 #[no_mangle]

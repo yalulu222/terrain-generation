@@ -1,8 +1,9 @@
 // 지형 메시의 GPU 버퍼 전부를 한 번에 만든다. JS 는 완성된 형식 배열을 복사만 한다
 use crate::color_maps::hp_mesh_run;
 use crate::grid::hp_mesh_normals;
+use std::sync::Mutex;
 // 0 ringStart, 1 hs, 2 rt, 3 타일 반지름, 4 order, 5 pos, 6 centPos, 7 idx, 8 개수, 9 grid, 10 border, 11 crust, 12 normal
-static mut OUT: Vec<(Vec<u32>, usize)> = Vec::new(); // f32 는 비트 그대로 보관
+static OUT: Mutex<Vec<(Vec<u32>, usize)>> = Mutex::new(Vec::new()); // f32 는 비트 그대로 보관
 #[no_mangle]
 pub unsafe extern "C" fn hp_mesh_buffers(
     n: usize,
@@ -19,7 +20,7 @@ pub unsafe extern "C" fn hp_mesh_buffers(
     let lens = [n + 1, n, n, m, cn, 3 * (n + cn), 3 * m, 3 * cn, 3, cn, cn, cn];
     let mut raw = vec![0f64; lens.iter().sum()];
     hp_mesh_run(n, m, rlx, sea, seed, cc, raw.as_mut_ptr());
-    let out = &mut *core::ptr::addr_of_mut!(OUT);
+    let mut out = OUT.lock().expect("mesh buffer store poisoned");
     out.clear();
     let mut at = 0;
     for (j, &len) in lens.iter().enumerate() {
@@ -53,9 +54,9 @@ pub unsafe extern "C" fn hp_mesh_buffers(
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_mesh_buf(i: usize) -> *const u32 {
-    (&(*core::ptr::addr_of!(OUT)))[i].0.as_ptr()
+    OUT.lock().expect("mesh buffer store poisoned")[i].0.as_ptr()
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_mesh_len(i: usize) -> usize {
-    (&(*core::ptr::addr_of!(OUT)))[i].1
+    OUT.lock().expect("mesh buffer store poisoned")[i].1
 }

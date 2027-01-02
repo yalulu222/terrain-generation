@@ -13,6 +13,16 @@
       call(api[name],ps,o);return new Float64Array(api.memory.buffer,o,outLen).slice();
     }finally{ps.forEach(function(p,i){api.hp_free_f64(p,inputs[i].length||1)});api.hp_free_f64(o,outLen||1)}
   }
+  function rustBuffers(name,inputs,call){
+    var api=window.__hpRust;if(!api||!api[name])throw new Error(name+': Rust 커널을 쓸 수 없음');
+    var types={f64:[Float64Array,'hp_alloc_f64','hp_free_f64'],f32:[Float32Array,'hp_alloc_f32','hp_free_f32'],u32:[Uint32Array,'hp_alloc_u32','hp_free_u32'],u8:[Uint8Array,'hp_alloc_u8','hp_free_u8']};
+    inputs.forEach(function(input){var t=types[input[0]];if(!t)throw new Error(name+': 알 수 없는 WASM 버퍼 형식 '+input[0]);if(!api[t[1]]||!api[t[2]])throw new Error(name+': WASM 버퍼 할당기를 사용할 수 없음 ('+input[0]+')')});
+    var ps=[];
+    try{inputs.forEach(function(input){var t=types[input[0]];ps.push(api[t[1]](input[1].length||1))});
+      inputs.forEach(function(input,i){var t=types[input[0]];new t[0](api.memory.buffer,ps[i],input[1].length).set(input[1])});
+      call(api[name],ps);
+    }finally{inputs.slice(0,ps.length).forEach(function(input,i){api[types[input[0]][2]](ps[i],input[1].length||1)})}
+  }
   function ebmSolve(cfg){
     var r=rustF64('hp_ebm_solve',[cfg.C.slice(1437,1447)],120,function(f,p,o){f(p[0],o)});
     return {xs:r.subarray(0,60),T:r.subarray(60)}}

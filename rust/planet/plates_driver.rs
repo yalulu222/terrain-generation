@@ -218,11 +218,17 @@ pub(crate) static mut COARSE:Vec<Vec<f64>>=Vec::new();
 
 // ===== 지형 생성 지휘: 격자 저장 → 위상 → 설정 조립 → 생성. JS 는 설정값 원본만 넘긴다 =====
 // dv: DVS 순서의 설정값, ep: level, seed, sea, G.sea, W.coarse.F, W.lo, W.hi, G.tmp, G.wet, erode?1:0, MSF, SUBS_MODE, G.eqh, OKLAT, W.m, W.pa.length, Math.pow(MSF,__C[1647]), n, K
+// 생성 중 WASM 메모리가 여러 번 나뉘어 늘어나면 느리다. 첫 생성 때 한 번에 늘려 두고 바로 반납한다.
+// 크기는 타일 수에 비례(92,162개에서 약 308MB, 실제 최대 사용량은 약 400MB). 큰 맵은 상한까지만. 확보에 실패해도 그대로 진행
+unsafe fn reserve_heap(n:usize){
+ static mut DONE:bool=false;if DONE{return}DONE=true;
+ let mut v:Vec<u8>=Vec::new();let _=v.try_reserve_exact(n.saturating_mul(3500).min(320<<20));std::hint::black_box(&v);}
 #[no_mangle] pub unsafe extern "C" fn hp_run_terrain(dv:*const f64,nv:usize,ep:*const f64,out:*mut f64){
  let d=std::slice::from_raw_parts(dv,nv);let e=std::slice::from_raw_parts(ep,19);
  let c=std::slice::from_raw_parts(hp_c_ptr() as *const f64,2030);
  let round=|x:f64|(x+0.5).floor();
  let(level,n,k)=(e[0],e[17] as usize,e[18] as usize);
+ reserve_heap(n);
  let seed_u=e[1] as i64 as u32;
  hp_grid_store();hp_mesh_derive(n as _,k as _);hp_gen_topology(n as _,k as _);
  let cn0=(&*std::ptr::addr_of!(NB))[1][0] as f64;

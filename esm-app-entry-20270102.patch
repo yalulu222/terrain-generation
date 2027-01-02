@@ -1,0 +1,1690 @@
+diff --git a/index.html b/index.html
+index bf9b8a308ab9b318b1579673465c6e7fe46b8a31..a06663a70085a6c4abd50b600dca0d6b60a6e5e0 100644
+--- a/index.html
++++ b/index.html
+@@ -47,7 +47,7 @@
+ <script src="js/textures.js"></script>
+ <script src="js/vendor/three.min.js"></script>
+ <script src="js/extra-wasm.js"></script>
+-<script src="js/app.js"></script>
++<script type="module" src="js/app.js"></script>
+ <script src="js/ui/advanced-settings.js"></script>
+ <script src="js/ui/layout-controls.js"></script>
+ <script src="js/ui/ui-v3.js"></script>
+diff --git a/js/app.js b/js/app.js
+index 9185e99100f5069b2e0a9901d415c7bbcc0c816e..38644a305846ebafe83803a3bb6e4d4beb96986b 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -1,7 +1,3 @@
+-// js/app/ 의 조각을 순서대로 이어 하나의 스크립트로 실행한다. 조각끼리 변수를 공유하므로 순서를 바꾸지 말 것.
+-(function(){
+-  var parts=["01-boot","02-mesh-color","03-view-layers","04-biome-climate","05-regions-tectonics","06-plates-hydrology","07-temperature","08-scene-rivers","09-gamedata-wind-channels","09b-generate","09c-channels","09d-planet-service","10-textures-plots","10b-paint","11-input-picking","12-flatmap","13-ai-capture"];
+-  var code=parts.map(function(n){var r=new XMLHttpRequest();r.open('GET','js/app/'+n+'.js',false);r.send();
+-    if(r.status!==200)throw new Error('js/app/'+n+'.js 로드 실패: '+r.status);return r.responseText}).join('');
+-  var el=document.createElement('script');el.textContent=code;document.body.appendChild(el);
+-})();
++import { startApp } from './app/app-core.js';
++
++startApp();
+diff --git a/js/app/01-boot.js b/js/app/01-boot.js
+index 1499150907d8c190ba84259419c344a93d7bc870..6be944cb3701331c16976270b7240d8f4b306240 100644
+--- a/js/app/01-boot.js
++++ b/js/app/01-boot.js
+@@ -8,15 +8,6 @@
+ 
+ 
+ (function(){
+-  function showDiagnostic(where,err){
+-    if(window.__hpDiag) window.__hpDiag.report(where, err);
+-    else {
+-      var box=document.getElementById('runtimeDiagnostic');
+-      if(!box){box=document.createElement('pre');box.id='runtimeDiagnostic';box.style.cssText='position:fixed;left:8px;right:8px;top:8px;max-height:65vh;overflow:auto;z-index:99999;padding:12px;border:1px solid #d66;border-radius:10px;background:#250e12;color:#ffe8e8;font:12px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere';document.body.appendChild(box)}
+-      box.textContent='실행 오류 이벤트: '+where+'\n'+String(err);
+-    }
+-  }
+-  addEventListener('unhandledrejection',function(e){showDiagnostic('unhandledrejection / app listener',e.reason)});
+   function initApp(){
+     var old=document.getElementById('threeLoadStatus');if(old)old.remove();
+ 
+diff --git a/js/app/02-mesh-color.js b/js/app/02-mesh-color.js
+index 97673ba425fdd2c1d127ec08e4c12b9e820d9ed0..eba950ec939f99fadf5738fd90f125639f621c59 100644
+--- a/js/app/02-mesh-color.js
++++ b/js/app/02-mesh-color.js
+@@ -53,16 +53,9 @@
+     for(i=0;i<Q.length;i+=3)f.push([Q[i],Q[i+1],Q[i+2]]);return {v:v,f:f}}
+ 
+   // ---------- terrain colour ----------
+-  function hex(h){return [(h>>16&255)/255,(h>>8&255)/255,(h&255)/255]}
+   var C={deep:hex(0x1b4a78),shallow:hex(0x2f80a8),sand:hex(0xd9c68c),grass:hex( __C[11]),forest:hex(0x3a7a43),rock:hex(0x8b8678),snow:hex(0xf1f4f6),ice:hex( __C[12]),pent:hex( __C[13])};
+   var WORLD_SEQ=0;   // 월드 데이터(sea, depthK, plates)는 전역이 아니라 T.world 에 있다
+-  function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+-  
+   // THREE.Color().setHSL 과 같은 계산 (색 계산이 THREE 에 의존하지 않게)
+-  function hslRgb(h,s,l){h=((h%1)+1)%1;s=Math.max(0,Math.min(1,s));l=Math.max(0,Math.min(1,l));if(s===0)return [l,l,l];
+-    var p=l<=.5?l*(1+s):l+s-l*s,q=2*l-p;function f(t){if(t<0)t+=1;if(t>1)t-=1;return t<1/6?q+(p-q)*6*t:t<1/2?p:t<2/3?q+(p-q)*6*(2/3-t):q}
+-    return [f(h+1/3),f(h),f(h-1/3)]}
+-  function plateCol(q){return hslRgb((q*.618)%1,.55,.55)}
+   
+   var KN=['심해','얕은 바다','평지','구릉','산악','고산 설봉'];
+   var HS=[[0, __C[19]],[ __C[20], __C[21]],[ __C[22],0x2aa6c4],[ __C[23],0x3cb878],[ __C[24], __C[25]],[ __C[26], __C[27]],[1,0xffffff]].map(function(s){return [s[0],hex(s[1])]});
+@@ -77,6 +70,4 @@
+   function stressStops(neg){var R=neg?[0x24323d,0x46307a,0x8e3fc4,0xe56be0,0xffe0fb]:[0x24323d,0x6b4a24,0xc9701c,0xffc21f,0xfffbd0];return [0,.12,.38,.68,1].map(function(x,k){return [x,hex(R[k])]})}
+   function stressTile(T,i){var neg=T.st[i]<0;return rampTile(T,neg?'sn':'sp',i,function(k){return Math.min(1,Math.abs(T.st[k])/.7)},stressStops(neg),false)}
+    var P={des:hex(0xdcc58b),dsh:hex(0xd9a063),dsc:hex(0xcfc3a0),sav:hex(0xbcb766),stc:hex(0xb4b88a),gra:hex(0x7fb65c),gtr:hex( __C[28]),frs:hex(0x3f8b4b),jun:hex(0x23783f),hil:hex(0x9c9467),tun:hex(0xa7b49c),tai:hex(0x4d7c62),rock:hex(0x8d867a),snow:hex(0xf3f6f8),ice:hex( __C[29]),sh:hex(0x52c2c6),md:hex(0x2b82b6),dp:hex(0x0a2a58),lake:hex(0x275f80)};
+-  function mx(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
+-  function ss(a,b,x){var t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
+   // biome colour: water by depth, land by temperature (latitude + altitude) and moisture, rock/snow by altitude
+diff --git a/js/app/app-core.js b/js/app/app-core.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c17e5c4b3bf93f2af7c7e5661384513bd742db43
+--- /dev/null
++++ b/js/app/app-core.js
+@@ -0,0 +1,1505 @@
++// Generated by node tools/build-app.js. Do not edit directly.
++import { installAppDiagnostics, showDiagnostic } from './diagnostics.js';
++import { hex, hslRgb, mx, ss, mulberry, plateCol } from './color-math.js';
++
++(function(){
++  // WASM 인스턴스는 하나만: 위에서 만든 __hpX를 그대로 씀
++  var x=window.__hpX||null;
++  window.__hpRust=x;
++  window.__hpRustStatus=x?'Rust/WASM 활성':'WASM 로드 실패';
++  window.__hpRustReady=Promise.resolve(x);
++})();
++
++
++export function startApp(){
++  installAppDiagnostics();
++  function initApp(){
++    var old=document.getElementById('threeLoadStatus');if(old)old.remove();
++
++  var stage=document.getElementById('stage'),info=document.getElementById('info');
++  var CBL=null,BRL=null,level=96,seed=Math.floor(Math.random()*100000),erode=true,jit=true,LAST=null,hl=null,AM=null,GL=null,BL=null,RM=null,CT=null,CK='';
++  // 화면 상태는 UI 한 곳에 둔다. view 는 'terr','plate',... 하나, env 는 바이옴 화면의 환경 지표(없으면 null)
++  var UI={view:'terr',env:null,relief:true,showPent:false,showRiv:true,showFlow:false,showGrid:true,showBord:true,showNames:false,showInfo:true};
++
++  // ---------- map options: 0 / 1 (default) / 2 ----------
++  var G={sea: __C[0],mt:1,np:12,tmp:0,wet:1,eqh: __C[1]},CRUST_CELLS=180,CRUST_CORES=2,CRUST_MODE=1,CRUST_SHAPE=50,pending=false;   // LK: share of the v34 crust-thickness effect on mountain width/strength that is kept (0 = v33 fixed values, 1 = full v34)
++  // WorldConfig: 빌드 시점의 설정 사본. 생성·조회·색 코드는 화면 설정 대신 이것만 읽는다
++  // 고급 설정(DV, CHG)과 상수(__C)도 여기에 복사. 화면 전용 색·선 상수만 __C 를 직접 읽음
++  function makeWorldConfig(){return {level:level,seed:seed,erode:erode,jit:jit,G:Object.assign({},G),CRUST_CELLS:CRUST_CELLS,CRUST_CORES:CRUST_CORES,CRUST_MODE:CRUST_MODE,CRUST_SHAPE:CRUST_SHAPE,oldClimate:/oldclim/.test(location.href),fingerprint:/[?&#]fp\b/.test(location.href),DV:Object.assign({},DV),CHG:Object.assign({},CHG),C:__C.slice()}}
++  var WC=makeWorldConfig();
++  // ViewState: UI 의 한 시점 사본. 메시·색·지도 계산은 UI 대신 이 값(vs)을 인자로 받는다
++  var NO_RIVER=['plate','plateType','crust','heat','temp','stress','wet','rain','wind','cur'];
++  function makeViewState(){var k=UI.view;return Object.freeze({view:k,env:UI.env,showPent:UI.showPent,showGrid:UI.showGrid,showBord:UI.showBord,showNames:UI.showNames,showInfo:UI.showInfo,
++    relief:UI.relief&&k!=='wind'&&k!=='cur'&&k!=='crust',river:UI.showRiv&&NO_RIVER.indexOf(k)<0,flow:UI.showFlow})}
++  function TMPO(cfg){return cfg.G.tmp/75}
++  function WETO(cfg){return (cfg.G.wet-1)* cfg.C[2]}
++  function gkey(cfg){return [cfg.G.sea.toFixed(2),cfg.G.mt.toFixed(2),cfg.G.np,cfg.G.tmp,cfg.G.wet.toFixed(2),cfg.CRUST_CELLS,cfg.CRUST_CORES,cfg.CRUST_MODE,cfg.CRUST_SHAPE,cfg.G.eqh.toFixed(2),JSON.stringify(cfg.DV),JSON.stringify(cfg.CHG)].join('|')}
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++  function recordRustMetric(name,ms,detail){
++    var r=window.__hpRustMetrics||(window.__hpRustMetrics={calls:{},ms:{},totalMs:0});
++    r.calls[name]=(r.calls[name]||0)+1;r.ms[name]=(r.ms[name]||0)+ms;if(!detail)r.totalMs+=ms;
++  }
++
++
++  // ---------- noise ----------
++
++
++
++
++  // Split the same six-octave FBM without allocating temporary coordinate/result arrays.
++  // Callers pass reusable two-number scratch buffers; the total remains bit-identical to fbm().
++
++
++
++  // ---------- icosphere ----------
++
++
++  // arbitrary frequency F: tiles = 10*F*F+2 (not limited to powers of two)
++  function ico2(F,flatFaces){var x=window.__hpX;x.hp_ico(F);
++    var P=new Float64Array(x.memory.buffer,x.verts(),x.vlen()),Q=new Uint32Array(x.memory.buffer,x.faces(),x.flen()),v=[],f=[],i;
++    v=window.__hpOwn3(P,P.length/3);
++    if(flatFaces)return {v:v,faces:new Uint32Array(Q),faceCount:Q.length/3};
++    for(i=0;i<Q.length;i+=3)f.push([Q[i],Q[i+1],Q[i+2]]);return {v:v,f:f}}
++
++  // ---------- terrain colour ----------
++  var C={deep:hex(0x1b4a78),shallow:hex(0x2f80a8),sand:hex(0xd9c68c),grass:hex( __C[11]),forest:hex(0x3a7a43),rock:hex(0x8b8678),snow:hex(0xf1f4f6),ice:hex( __C[12]),pent:hex( __C[13])};
++  var WORLD_SEQ=0;   // 월드 데이터(sea, depthK, plates)는 전역이 아니라 T.world 에 있다
++  // THREE.Color().setHSL 과 같은 계산 (색 계산이 THREE 에 의존하지 않게)
++
++  var KN=['심해','얕은 바다','평지','구릉','산악','고산 설봉'];
++  var HS=[[0, __C[19]],[ __C[20], __C[21]],[ __C[22],0x2aa6c4],[ __C[23],0x3cb878],[ __C[24], __C[25]],[ __C[26], __C[27]],[1,0xffffff]].map(function(s){return [s[0],hex(s[1])]});
++  function rampRun(vals,stops,smooth){var S=[],n=vals.length;stops.forEach(function(q){S.push(q[0],q[1][0],q[1][1],q[1][2])});
++    return rustF64('hp_ramp',[vals,S],3*n,function(f,p,o){f(p[0],n,p[1],stops.length,smooth?1:0,o)})}
++  function rampOne(x,stops,smooth){var r=rampRun([x],stops,smooth);return [r[0],r[1],r[2]]}
++  // 타일 색: 한 번의 그리기에 필요한 값을 모아 Rust에 한 번만 보냄
++  function rampTile(T,key,i,val,stops,smooth){var C=T.rampC;if(!C){C=T.rampC={};Promise.resolve().then(function(){T.rampC=null})}
++    var r=C[key];if(!r){var n=T.vv.length,a=new Float64Array(n),k;for(k=0;k<n;k++)a[k]=val(k);r=C[key]=window.__hpOwn(rampRun(a,stops,smooth))}
++    return [r[3*i],r[3*i+1],r[3*i+2]]}
++
++  function stressStops(neg){var R=neg?[0x24323d,0x46307a,0x8e3fc4,0xe56be0,0xffe0fb]:[0x24323d,0x6b4a24,0xc9701c,0xffc21f,0xfffbd0];return [0,.12,.38,.68,1].map(function(x,k){return [x,hex(R[k])]})}
++  function stressTile(T,i){var neg=T.st[i]<0;return rampTile(T,neg?'sn':'sp',i,function(k){return Math.min(1,Math.abs(T.st[k])/.7)},stressStops(neg),false)}
++   var P={des:hex(0xdcc58b),dsh:hex(0xd9a063),dsc:hex(0xcfc3a0),sav:hex(0xbcb766),stc:hex(0xb4b88a),gra:hex(0x7fb65c),gtr:hex( __C[28]),frs:hex(0x3f8b4b),jun:hex(0x23783f),hil:hex(0x9c9467),tun:hex(0xa7b49c),tai:hex(0x4d7c62),rock:hex(0x8d867a),snow:hex(0xf3f6f8),ice:hex( __C[29]),sh:hex(0x52c2c6),md:hex(0x2b82b6),dp:hex(0x0a2a58),lake:hex(0x275f80)};
++  // biome colour: water by depth, land by temperature (latitude + altitude) and moisture, rock/snow by altitude
++  // ---------- rainfall view: yearly precipitation in mm, classic rain-map palette (brown desert -> yellow steppe -> green -> teal -> blue -> indigo) ----------
++  var RAINS=[[0,0x7a4a24],[60, __C[30]],[150,0xd49a4a],[300, __C[31]],[500, __C[32]],[750,0x8fcf7a],[1000,0x4fb88a],[1500,0x2aa3b0],[2000,0x2a7fc4],[3000,0x2b4fa8],[4500,0x4a2f8c]].map(function(q){return [q[0],hex(q[1])]});
++  function rainCol(mm){return rampOne(Math.max(0,Math.min(4500,mm)),RAINS,true)}
++  function rainClass(mm){return mm<100?'극건조':mm<250?'건조':mm<500?'반건조':mm<1000?'온화':mm<1600?'습윤':mm<2500?'다우':'극다우'}
++  // open-ocean rain: no land to rain out over the sea, so use the zonal pattern - wet ITCZ at the equator, dry subtropical highs, stormy mid-latitudes, dry poles
++
++  // per-tile yearly rain in mm. LAND: the simulated rain itself (climateFinal's pr, before it is ranked), times ONE global factor chosen so the land average
++  // equals Earth's (~715 mm/yr, x the wetness setting). The shape of the field (windward / leeward, belts, recycling) is simulated; only its overall size is calibrated.
++  // SEA: the model has no sea rain, so this is a zonal empirical estimate (ITCZ / dry subtropics / storm tracks), pulled a little toward the neighbouring coast.
++  /*dv*/
++  var OKLAT= __C[37];   // basins draining to a pole were never allowed to carry a river; 2 = no latitude cut
++  var SUBS_MODE=1;   // 0: sinking air scales all rain of the tile; 1: only the baseline (frontal/convective) rain, windward slopes still squeeze their water out
++     // Hadley descending branch: sinking air at 20-35 deg suppresses condensation, which is what makes the subtropical deserts
++  // wavy climate belts: shift the latitude used by the rain bands with large-scale noise (about +-10 deg)
++
++
++     // tuned at level 96 on random seeds: land rain p10/p50/p90 = 135/625/1480 mm (Earth ~140/650/1900), desert ~13-15% of land on average (Koppen BW ~14%; 0.8 gave 8-12%). 1.0 was tuned at level 32 and gave 18-25% desert at 96: the raw field is wider at higher resolution. Power applied to the raw rain before scaling to mm; <1 squeezes dry and wet tiles together
++  // rain -> 0..1 through ONE fixed curve (Earth's land rainfall distribution), not through the rank inside this world: a dry world stays dry, a wet one stays wet
++
++  // the simulated dry tail is too wet (10th land percentile ~270 mm, Earth ~140): below the median the curve is stretched by ONE fixed exponent, the same in every world
++
++  function rainField(cfg,T){var v=T.vv,n=v.length,key=cfg.G.wet+'|'+n;if(T.rmK===key&&T.rm)return T.rm;
++    var x=window.__hpRust,i;tileStore(T,v,T.nbr);
++    var hu=T.hu&&!T.huS?T.hu:null,P=[cfg.G.wet,cfg.DV.contrast,Math.max(2,Math.round(cfg.level/24)),cfg.DV.landMM,cfg.DV.dryLift,cfg.DV.subsLat,cfg.DV.subsW,cfg.DV.subs,cfg.DV.itcz,cfg.DV.storm,cfg.DV.seaBase,cfg.seed>>>0].concat(cfg.C.slice(33,37),cfg.C.slice(49,60));
++    var R=rustF64('hp_rain_field',[[],T.kind,[],[],T.rr||T.pr,hu||[],P],2*n+6,function(fn,p,o){p[0]=x.hp_store_ptr(28);p[2]=x.hp_store_ptr(7);p[3]=x.hp_store_ptr(8);fn.apply(null,p.concat([n,hu?1:0,P.length,o]))});
++    if(hu)T.huS=window.__hpOwn(new Float32Array(R.subarray(n,2*n)));
++    var q=R.subarray(2*n);T.rs=q[0]?{mean:cfg.DV.landMM*cfg.G.wet,p10:q[1],p50:q[2],p90:q[3],max:q[4]}:null;
++    T.rm=window.__hpOwn(new Float32Array(R.subarray(0,n)));T.rmK=key;return T.rm}
++
++  function rainMapCol(cfg,T,i){var mm=rainField(cfg,T)[i];if(T.lk[i])return P.lake;var c=rampTile(T,'rain',i,function(k){return Math.max(0,Math.min(4500,rainField(cfg,T)[k]))},RAINS,true);
++    if(T.kind[i]<2)return mx(mx(c,[.42,.5,.56],.25),hex(0x0b1c2e),.62);   // sea: same scale but muted and dark, so the land stays the focus and dry sea belts never pass for desert
++    return c}
++  // ---------- humidity view: water vapour the air carries (NOT rain). Relative units: 1.0 = air over a warm tropical sea ----------
++  var HUMS=[[0, __C[60]],[ __C[61], __C[62]],[ __C[63],0x8fd0c4],[ __C[64],0x4aa9d6],[ __C[65],0x2f6fc0],[1,0x2a3f9a],[ __C[66], __C[67]]].map(function(q){return [q[0],hex(q[1])]});
++  // ---------- temperature overlay: annual mean temperature on land and lakes, sea surface temperature in the ocean ----------
++  var TLO=-35,THI=40,TMPS=[[-35,hex( __C[68])],[-22,hex(0x86d2f6)],[-10,hex(0x56b4d6)],[0,hex(0x4fc2b0)],[8,hex(0x5cc65a)],[16,hex(0x4fb84a)],[22,hex(0xa6d64a)],[27,hex(0xf0dc4a)],[31,hex(0xf19a33)],[36,hex(0xd9422a)],[40,hex(0x8a1a2c)]];
++  function tempColOf(x){return rampOne(x,TMPS,true)}
++  function tempSea(T,i){return T.kind[i]<2&&!T.lk[i]}
++  function tempOf(cfg,T,i,p){var c=null;if(T.clm&&i in T.clm){var O=clmRow(cfg,T,i);c=O?{t:O[1]}:T.clm[i]}if(tempSea(T,i)&&T.sst&&T.sst[i]>-50)return T.sst[i];if(c&&c.t!==undefined)return c.t;if(T.lk[i])return lakeTemp(cfg,T,i,p);return p?zonalT(cfg,p[1]):0}
++  // a lake has no climate record of its own: take the land climate around it (searching outward through neighbouring lake tiles), moved to the lake's own water level with the same lapse rate, so a mountain lake is cold and a lowland lake matches its shore
++  function lakeTemp(cfg,T,i,p){if(!T.lkT||T.lkT.length!==T.kind.length)T.lkT=window.__hpOwn(new Float32Array(T.kind.length).fill(NaN));if(T.lkT[i]===T.lkT[i])return T.lkT[i];
++    // 주변 육지 기후는 Rust 가 기후 저장소에서 직접 읽고, 결과 채우기까지 처리
++    var nb=T.nbr||T.bnb,n=T.kind.length,off=[0],adj=[],k;
++    for(k=0;k<n;k++){if(nb)adj.push.apply(adj,nb[k]);off.push(adj.length)}
++    if(T.clm&&!window.__hpRust.hp_climate_select(T.clm.hpId))climateRust(cfg,T);
++    var R=rustF64('hp_lake_fill',[off,adj,T.ht,Uint8Array.from({length:n},function(_,q){return T.lk[q]?1:0}),T.lkT,[T.world.sea,cfg.DV.lapse,cfg.C[96],cfg.C[97],cfg.C[98]],cfg.C],n,function(f,a,o){f(a[0],a[1],a[2],a[3],a[4],a[5],a[6],adj.length,n,i,T.clm?1:0,p?p[1]:NaN,cfg.G.tmp,o)});
++    T.lkT.set(R);return T.lkT[i]}
++  function tempCol(cfg,T,i,p){var c=rampTile(T,'temp',i,function(k){return tempOf(cfg,T,k,T.vv[k])},TMPS,true);return tempSea(T,i)?mx(c,hex(0x0b1c2e),.1):c}
++  function tempInfo(T,i,t){var sea=tempSea(T,i);return '<b>🌡 '+(sea?'해수면 수온 약 ':'연평균 기온 약 ')+Math.round(t.value)+'°C</b>'+(!sea&&t.warmest!==null?' · 가장 따뜻한 달 '+Math.round(t.warmest)+'° / 가장 추운 달 '+Math.round(t.coldest)+'°':'')}
++  // 색 눈금 범례의 표본 위치. planet 쪽이 이 위치의 색을 계산해 LayerData.info.ramp 로 넘긴다
++  var LEGEND_STOPS={temp:['tempColOf',TMPS.map(function(q){return q[0]})],wet:['humColOf',[0,.2,.4,.6,.8,1,1.25]],rain:['rainCol',[0,60,150,300,500,750,1000,1500,2000,3000,4500]]};
++  function tempLegend(cols){var st=[-30,-15,0,15,30],ps=TMPS.map(function(q){return q[0]}),R=THI-TLO,g='linear-gradient(90deg,'+ps.map(function(m,i){var c=cols[i];return 'rgb('+Math.round(c[0]*255)+','+Math.round(c[1]*255)+','+Math.round(c[2]*255)+') '+((m-TLO)/R*100).toFixed(1)+'%'}).join(',')+')';
++    return '<div style="margin-top:5px;width:250px"><div style="height:9px;border-radius:5px;background:'+g+'"></div><div style="position:relative;height:14px;font-size:10px;opacity:.8">'+st.map(function(m){return '<span style="position:absolute;left:'+((m-TLO)/R*100).toFixed(1)+'%;transform:translateX(-50%)">'+m+'°</span>'}).join('')+'</div><div style="font-size:11px">연평균 기온(육지·호수) · 해수면 수온(바다) · 초록 = 살기 좋은 기후(약 5~22°C) · 하늘색 = 극저온</div></div>'}
++  function humColOf(x){return rampOne(Math.max(0,Math.min(1.25,x)),HUMS,true)}
++  function humField(T){return T.huS||T.hu||T.pr}
++  function humCol(T,i){if(T.lk[i])return P.lake;var c=rampTile(T,'hum',i,function(k){return Math.max(0,Math.min(1.25,humField(T)[k]))},HUMS,true);return T.kind[i]<2?mx(c,hex(0x0b1c2e),.4):c}
++  function humInfo(T,i,h){var x=h.value,r=h.recycled,o='<b>💧 대기 수증기 '+x.toFixed(2)+'</b> · '+(x< __C[69]?'매우 건조한 공기':x< __C[70]?'건조한 공기':x< __C[71]?'습한 공기':'매우 습한 공기');
++    if(T.kind[i]>1)o+=' · 해양 기원 '+Math.round((1-r)*100)+'% · 육지 재순환 '+Math.round(r*100)+'%';return o}
++  function humLegend(cols){var st=[0,.25,.5,.75,1,1.25],g='linear-gradient(90deg,'+LEGEND_STOPS.wet[1].map(function(m,i){var c=cols[i];return 'rgb('+Math.round(c[0]*255)+','+Math.round(c[1]*255)+','+Math.round(c[2]*255)+') '+(m/1.25*100).toFixed(1)+'%'}).join(',')+')';
++    return '<div style="margin-top:5px;width:250px"><div style="height:9px;border-radius:5px;background:'+g+'"></div><div style="position:relative;height:14px;font-size:10px;opacity:.8">'+st.map(function(m){return '<span style="position:absolute;left:'+(m/1.25*100).toFixed(1)+'%;transform:translateX(-50%)">'+m+'</span>'}).join('')+'</div><div style="font-size:11px">대기 수증기량 (상대값) · 비와는 별개: 공기가 머금은 물</div></div>'}
++  function rainInfo(T,i,mm){var r=Math.round(mm/10)*10;return '<b>🌧 연 강수량 약 '+(r>=1000?r.toLocaleString('ko-KR'):r)+'mm</b> · '+rainClass(mm)+(T.kind[i]<2?' · 바다는 위도대 경험식 추정':'')}
++  function rainLegend(cols){var st=[0,100,250,500,1000,1500,2500,4000],g='linear-gradient(90deg,'+LEGEND_STOPS.rain[1].map(function(m,i){var c=cols[i];return 'rgb('+Math.round(c[0]*255)+','+Math.round(c[1]*255)+','+Math.round(c[2]*255)+') '+(100*Math.sqrt(m/4500)).toFixed(1)+'%'}).join(',')+')';
++    return '<div style="margin-top:5px;width:250px"><div style="height:9px;border-radius:5px;background:'+g+'"></div><div style="position:relative;height:14px;font-size:10px;opacity:.8">'+st.map(function(m){return '<span style="position:absolute;left:'+(100*Math.sqrt(m/4500)).toFixed(1)+'%;transform:translateX(-50%)">'+(m>=1000?m/1000+'k':m)+'</span>'}).join('')+'</div><div style="font-size:11px">연 강수량 (mm/년) · 육지: 시뮬레이션 강수를 지구 육지 평균(715mm)에 맞춰 보정, 극값은 5,000mm 부근에서 완만히 제한 · 바다: 위도대 경험식 추정</div></div>'}
++  // ---------- prettier land: colour straight from the biome model (+ the climate numbers behind it), painted with noise, rock, snow and sandy shores ----------
++  var BC=[ __C[72], __C[73], __C[74], __C[75],0x5b8a42,0x2d6f47,0xbcc56c,0x929f58,0x35804a,0xcbc2a4, __C[76], __C[77],0x4a8540,0x23603a,0x5f9d7c,0x3b7c57].map(hex),
++      BV=[ __C[78],0xb4b79c,0x77746b,0x244b3a, __C[79],0x235c3b,0xa5b55a,0xa8a063,0x3f8a4f,0xb5ad92,0xd6a96b,0xb09a48,0x5f9548,0x2f6f42,0x4a8a68,0x2f6a4a].map(hex);
++  // sea colour by depth (m): turquoise shallows -> blue -> deep navy, interpolated on sqrt(depth) so the shelf break and the abyss both fade gradually
++  var SEAD=[[0,0x5cc9c8],[50,0x45b3c6],[200,0x2f93c0],[800,0x2575b0],[2500,0x1d5596],[5000,0x123a74],[8000,0x0a2a58]].map(function(q){return [Math.sqrt(q[0]),hex(q[1])]});
++
++  // glacier: polar sea ice sheet (hard, slightly ragged edge) and the land ice field share one colour and name
++  function glacCol(cfg,p){var x=window.__hpX,at=x.hp_glac_col(p[0],p[1],p[2],cfg.seed),c=new Float64Array(x.memory.buffer,at,3);return [c[0],c[1],c[2]]}
++  function glacSea(cfg,T,i,p){return T.kind[i]<2&&!T.lk[i]&&!(T.dl&&T.dl[i])&&Math.abs(p[1])>window.__hpX.hp_glac_lat(p[0],p[1],p[2],cfg.seed)}
++  // 타일 색은 Rust(hp_terrain_color)가 한 번에 계산하고, 같은 그리기 안에서는 결과를 같이 씀
++  function holdClimate(cfg,T){var v=T.vv,n=v.length,i,k;climate(cfg,T,0,v[0]);   // Rust에 보관된 기후가 다른 월드 것이면 다시 올림
++    if(T.clm.hpId&&window.__hpRust.hp_climate_held()===T.clm.hpId)return;
++    var O=new Float64Array(48*n),names='m t p A Tw Tc pet ai mi dry g10 s fl rl sun tx wl fire fuel q sf rc gs sw dS ov sup run aet dr gw cst res flm'.split(' ');
++    for(i=0;i<n;i++){var c=T.clm[i];for(k=0;k<34;k++)O[48*i+k]=+c[names[k]];for(k=0;k<12;k++)O[48*i+34+k]=c.qm[k];O[48*i+46]=c.bio}
++    T.clm.hpId=++CLIM_ID;rustF64('hp_climate_store',[O],1,function(f,q){f(q[0],n,CLIM_ID)})}
++  function terrainColors(cfg,T){var v=T.vv,n=v.length,nb=T.bnb||[],off=[0],adj=[],I=new Float64Array(13*n),i,k,hasBio=false;
++    for(i=0;i<n;i++){var l=nb[i]||[];for(k=0;k<l.length;k++)adj.push(l[k]);off.push(adj.length);var b=T.bio&&T.bio[i]>=0?T.bio[i]:-1;if(b>0&&T.kind[i]>1)hasBio=true;
++      I.set([T.ht[i],T.kind[i],T.lk[i]?1:0,T.vo&&T.vo[i]?1:0,T.vs?T.vs[i]:0,T.dl&&T.dl[i]?1:0,b,T.pr?T.pr[i]:0,T.gw?T.gw[i]:0,T.rw?T.rw[i]:0,v[i][0],v[i][1],v[i][2]],13*i)}
++    var api=window.__hpRust;
++    if(hasBio)holdClimate(cfg,T);
++    var t=T.t||[0,0,0],K=[T.world.sea,T.world.depthK,TMPO(cfg),WETO(cfg),t[0],t[1],t[2],cfg.seed>>>0],add=function(c){K.push(c[0],c[1],c[2])};
++    [P.lake,hex(0x77706a),hex(0x6e2614),hex(0x7f9d58),hex(0xc4b57c),hex(0x1f6da3),hex(0xeaf4fa),hex(0xc9e0ee),P.dsc,P.des,P.dsh,P.stc,P.sav,P.gra,P.gtr,P.frs,P.jun,P.tai,P.tun,P.hil,P.rock,P.snow]
++      .concat([0xcdb978,0x6f9a45,0xc4885a,0xb9b8a2,0x8da07c,0x8a857b,0x6f6a62,0xf6f9fb,0xdfeaf3,0xe9dcb1].map(hex),BC,BV,BIO.map(function(q){return q[1]})).forEach(add);
++    K.push(SEAD.length);SEAD.forEach(function(q){K.push(q[0],q[1][0],q[1][1],q[1][2])});
++    return rustF64('hp_terrain_color',[off,adj.length?adj:[0],I,K],3*n,function(f,q,o){f(q[2],q[0],q[1],adj.length,q[3],K.length,n,o)})}
++  function tileCol(cfg,T,i){if(!T.tcol){T.tcol=window.__hpOwn(terrainColors(cfg,T));Promise.resolve().then(function(){T.tcol=null})}var c=T.tcol;return [c[3*i],c[3*i+1],c[3*i+2]]}
++  // ---------- biomes: Whittaker-style, from temperature (latitude + altitude lapse rate) and yearly precipitation ----------
++  var BIO=[['빙하', __C[80]],['툰드라',0xa9b8a0],['고산',0x8d867a],['타이가',0x3f6f58],['온대 낙엽수림',0x4f9a4a],['온대 우림',0x2f7f5c],['초원·스텝',0xb6c26a],['지중해 관목',0xb0a05a],['상록 활엽수림', __C[81]],['한랭 사막',0xc9c0a2],['사막', __C[82]],['사바나',0xc9b45a],['열대 계절림',0x4c9a3a],['열대 우림',0x1f7a3f],['습지',0x5b8f7b],['맹그로브',0x4f7a3a]].map(function(b){return [b[0],hex(b[1]),b[1]]});
++  // palette v2: three families so biomes read at a glance - cold = pale blue-grey, dry = sand to gold, wet = greens separated by lightness (forest greens never touch lime grass in hue)
++  [0xf2f7fa,0xa3b5ad,0x8a8378,0x3d5a47,0x5da04a,0x12806b, __C[83],0xa8905a,0x3f9b6a,0xd6c7a1, __C[84],0xd9a441,0x9bbf3f, __C[85],0x4f8a8b,0x5f7d34].forEach(function(c,i){BIO[i][1]=hex(c);BIO[i][2]=c});
++  // biome per tile + majority filter: a tile whose neighbours mostly agree on another biome joins them (removes single-tile speckle; wetland / ice / alpine are kept)
++  // spread a per-tile field over its land neighbourhood (box blur, land only)
++
++  // Each tile receives one direct climate/soil/hydrology classification; no neighbor voting or morphological cleanup.
++  // tile data that no longer changes after generation is kept in the Rust store (slots 28-36); re-sent only for another world
++  var tileOwner=0,tileAdj=0;
++  function tileStore(T,v,nb){if(tileOwner===T.world.id)return tileAdj;var api=window.__hpRust,n=v.length,v3=new Float64Array(3*n),i;
++    for(i=0;i<n;i++){v3.set(v[i],3*i)}
++    var p=api.hp_alloc_f64(3*n);new Float64Array(api.memory.buffer,p,3*n).set(v3);api.hp_store_set(28,p,3*n);api.hp_free_f64(p,3*n);
++    tileOwner=T.world.id;return tileAdj=api.hp_store_len(8)}
++  function bioMap(cfg,T,v,f,vf){var n=v.length,b=new Int8Array(n).fill(-1),nb=[],i;
++    if(T.nbr)nb=T.nbr;else for(i=0;i<n;i++){var o={};vf[i].forEach(function(q){f[q].forEach(function(j){if(j!==i)o[j]=1})});nb.push(Object.keys(o).map(Number))}
++    T.bnb=nb;if(!T.nbr)T.nbr=nb;T.clm=new Array(n);T.ca=window.__hpOwn(new Float32Array(n));T.cd=window.__hpOwn(new Float32Array(n).fill(9));
++    // T.rw / T.gw / T.fp already carry their own flow-based falloff: no further spreading
++    // 바다까지 거리·해류 영향: 바람·해류는 Rust World 저장소에서 직접 읽음 (Rust hp_coast_run)
++    {tileStore(T,v,nb);
++      var cc9=rustF64('hp_coast_run',[],2*n,function(fn,p,o){fn(n,cfg.level,cfg.DV.curReach,cfg.DV.curWind,cfg.DV.curAir,cfg.DV.windT,o)});
++      T.cd.set(cc9.subarray(0,n));T.ca.set(cc9.subarray(n))}
++    {var ids=[],F=[],sid=[],key=bioKey(cfg);
++      for(i=0;i<n;i++)if(T.kind[i]>1&&!T.lk[i]){var O=clmRow(cfg,T,i);if(O&&T.clm.bk===key){b[i]=O[46];continue}
++        if(O){sid.push(i);continue}
++        var c=climate(cfg,T,i,v[i]);if(c.bk&&c.bk===key){b[i]=c.bio;continue}
++        ids.push(i);F.push(c.Tw,c.Tc,c.t,c.m,c.ai,c.mi,c.fire,c.cst?1:0,c.rl,c.fl,c.wl,c.s,c.run,c.g10,c.A,c.p)}
++      var P=[cfg.DV.tundra,cfg.DV.alpine,cfg.DV.wetFl,cfg.DV.wetWl,cfg.DV.desert,cfg.DV.coldDes,cfg.DV.hotT,cfg.DV.steppe,cfg.DV.rainforest,cfg.DV.boreal,cfg.DV.forest,cfg.DV.rainF].concat(cfg.C.slice(141,151));
++      var B=rustF64('hp_biome',[F,P],ids.length,function(fn,p,o){fn(p[0],p[1],ids.length,o)});
++      for(i=0;i<ids.length;i++)b[ids[i]]=B[i];
++      // 저장소에 있는 타일은 Rust 가 기후 저장소에서 바로 읽어 분류
++      if(sid.length){clmRow(cfg,T,sid[0]);var SB=rustF64('hp_bio_stored',[sid,P],sid.length,function(fn,p,o){fn(p[0],sid.length,p[1],o)});
++        for(i=0;i<sid.length;i++)b[sid[i]]=SB[i];}}
++    // No post-classification rewrites: climatic transitions are represented by the source fields above.
++    if(!T.sr)nameMaps(cfg,T);
++    return b}
++  function flowColorRun(T,wind){var n=T.vv.length,key=wind?'wd':'cuv',F=flowTex(T,key),I=new Float64Array(11*n),i,w,p;
++    for(i=0;i<n;i++){w=(wind&&T.wd[i])||[0,0,0];p=T.vp[i];I.set([T.kind[i],T.lk[i]?1:0,wind?0:T.cu[i],w[0],w[1],w[2],p[0],p[1],p[2],F.m[i],F.tex[i]],11*i)}
++    return rustF64('hp_flow_color',[I],3*n,function(f,q,o){f(q[0],n,F.top,wind?1:0,o)})}
++  function flowTile(T,i,wind){var C=T.rampC;if(!C){C=T.rampC={};Promise.resolve().then(function(){T.rampC=null})}
++    var k=wind?'fw':'fc',r=C[k]||(C[k]=window.__hpOwn(flowColorRun(T,wind)));return [r[3*i],r[3*i+1],r[3*i+2]]}
++  function curBase(T,i){if(!T.cuv||!T.vp)return hex(T.kind[i]>1?0x77776f:0x24506b);return flowTile(T,i,false)}
++  // height above the sea (0-1) -> metres. Knots calibrated on 16 seeds so the AVERAGE land hypsometry matches Earth's (25% < 200 m, 45% < 500 m, 65% < 1 km, 88% < 2 km, 98.5% < 4.5 km); single worlds still differ
++  function elevM(cfg,T,h){var sea=T.world.sea;if(h<=sea+ cfg.C[96])return 0;var r=Math.min(1,(h-sea- cfg.C[97])/(1-sea- cfg.C[98]));return 7500*r*r}   // continuous conversion of native normalized relief; no per-world elevation histogram remap
++  // ---------- climate v3, following the biome-factor notes: 1 climate (temperature, rain, both seasonalities, snow) -> 2 terrain (relief, slope aspect) -> 3 soil (depth, texture, drainage) -> 4 hydrology (groundwater, rivers, flooding, salt coast) -> 5 disturbance (fire) ----------
++     // K per km: annual-mean surface stations on mountains (Quito, La Paz, Bogota, Alps) cool ~4-5.5 K/km, less than the 6.5 K/km of free air (sun-heated slopes, massif effect)
++  function bioKey(cfg){return [cfg.DV.tundra,cfg.DV.alpine,cfg.DV.wetFl,cfg.DV.wetWl,cfg.DV.desert,cfg.DV.coldDes,cfg.DV.hotT,cfg.DV.steppe,cfg.DV.rainforest,cfg.DV.boreal,cfg.DV.forest,cfg.DV.rainF].join()}
++  var CLIM_ID=0;
++  function climateRust(cfg,T){
++    var api=window.__hpRust;if(!api||!api.hp_climate_cells)throw new Error('climate: Rust 커널을 쓸 수 없음');
++    var mem=[];
++    try{
++      var n=T.vv.length,nb=T.nbr||[],off=[0],adj=[],i,j,rain=rainField(cfg,T),hum=humField(T),NM=T.newM;
++      tileStore(T,T.vv,T.nbr);
++      var bk=bioKey(cfg),x=api;
++      var fill=function(a,d){return a?a:new Float64Array(n).fill(d)},N=new Float64Array(NM?24*n:1);
++      if(NM)for(i=0;i<12*n;i++){N[i]=NM.t[i];N[12*n+i]=NM.p[i]}
++      var fresh=!T.clm.some(Boolean),cid=0;if(fresh)cid=CLIM_ID=CLIM_ID+1;
++      var O=rustF64('hp_climate_compute',[[],T.ht,fill(T.ca,0),fill(T.cd,9),rain,hum,fill(T.fp,0),fill(T.gw,0),fill(T.rw,0),[cfg.DV.lapse,cfg.DV.season,cfg.DV.sunT,cfg.DV.soil,cfg.DV.river,cfg.level,NM?1:0],bk.split(",").map(Number),[],[],N],48*n,function(f,q,o){f(n,x.hp_store_ptr(28),q[1],q[2],q[3],q[4],q[5],q[6],q[7],q[8],T.world.sea,cfg.G.tmp,q[9],q[10],x.hp_store_ptr(7),x.hp_store_ptr(8),x.hp_store_len(8),q[13],NM?1:0,cfg.seed>>>0,cid,o)});
++      if(fresh)T.clm.hpId=cid;
++      var K='m t p A Tw Tc pet ai mi dry g10 s fl rl sun tx wl fire fuel q sf rc gs sw dS ov sup run aet dr gw cst res flm'.split(' ');
++      // 원본은 Rust 저장소. JS 객체는 그 타일을 실제로 읽을 때만 만든다
++      var C=T.clm,id=C.hpId,lazy=fresh;if(fresh)C.bk=bk;
++      function make(O,o){var r={},j;for(j=0;j<34;j++)r[K[j]]=O[o+j];r.cst=!!r.cst;r.qm=Array.from(O.subarray(o+34,o+46));r.bio=O[o+46];r.bk=bk;window.__clmMade=(window.__clmMade||0)+1;return r}
++      function def(i){function put(v){C.allLazy=false;Object.defineProperty(C,i,{value:v,writable:true,enumerable:true,configurable:true})}
++        Object.defineProperty(C,i,{configurable:true,enumerable:true,set:put,get:function(){if(!api.hp_climate_select(id))throw new Error('climate: Rust 저장소에 없음');return make(new Float64Array(api.memory.buffer,api.hp_climate_ptr()+384*i,48),0)}})}
++      var all=lazy;for(i=0;i<n;i++){if(i in C){all=false;continue}if(lazy)def(i);else C[i]=make(O,48*i)}
++      C.allLazy=all; // 모든 칸이 접근자면 읽는 쪽이 칸마다 확인하지 않는다
++    }catch(e){console.warn('Rust 기후 실패',e);throw e}
++    finally{mem.forEach(function(x){api.hp_free_f64(x[0],x[1])})}
++  }
++// 객체를 만들지 않고 Rust 저장소의 48칸을 그대로 읽음. 이미 객체가 있으면 null
++  function clmRow(cfg,T,i){if(!T.clm)T.clm=new Array(T.vv.length);if(!(i in T.clm))climateRust(cfg,T);var d=Object.getOwnPropertyDescriptor(T.clm,i);if(!d.get)return null;var api=window.__hpRust;if(!api.hp_climate_select(T.clm.hpId))return null;return new Float64Array(api.memory.buffer,api.hp_climate_ptr()+384*i,48)}
++  function climate(cfg,T,i,p){if(!T.clm)T.clm=new Array(T.vv.length);if(!T.clm[i])climateRust(cfg,T);return T.clm[i]}
++  // classification: climate sets what is possible, soil and water limit it, fire and salt give the final shape
++  // w (optional array): receives the reasons of the rule that decided the biome
++  function biomeOf(cfg,T,i,p,w){var c=climate(cfg,T,i,p);if(!w&&c.bk&&c.bk===bioKey(cfg))return c.bio;var mi=c.mi,ai=c.ai,m=c.m,f=c.fire,P=function(x){return Math.round(x*100)+'%'},D=function(x){return x.toFixed(1)+'°C'},N=function(x){return x.toFixed(2)};
++    var F=[c.Tw,c.Tc,c.t,c.m,c.ai,c.mi,c.fire,c.cst?1:0,c.rl,c.fl,c.wl,c.s,c.run,c.g10,c.A,c.p],V=[cfg.DV.tundra,cfg.DV.alpine,cfg.DV.wetFl,cfg.DV.wetWl,cfg.DV.desert,cfg.DV.coldDes,cfg.DV.hotT,cfg.DV.steppe,cfg.DV.rainforest,cfg.DV.boreal,cfg.DV.forest,cfg.DV.rainF].concat(cfg.C.slice(141,151));
++    // 판정 규칙은 Rust hp_biome_rule 하나. 여기서는 설명 문장만 만든다
++    var R=rustF64('hp_biome_rule',[F,V],1,function(fn,q,o){fn(q[0],q[1],o)})[0],b=R%100,k=(R-b)/100;if(!w)return b;
++    w.push.apply(w,[
++      function(){return['최난월 '+D(c.Tw)+' < 0°C: 영상인 달이 없음']},
++      function(){return['최난월 '+D(c.Tw)+' < '+cfg.DV.tundra+'°C: 여름이 너무 서늘함','해발 '+Math.round(m)+'m (1500m 넘으면 고산, 아니면 툰드라)']},
++      function(){return['해발 '+Math.round(m)+'m > '+cfg.DV.alpine+'m','최난월 '+D(c.Tw)+' < 14°C']},
++      function(){return['낮고 평평한 해안','최한월 '+D(c.Tc)+' ≥ 18°C','강수÷증발요구 '+N(ai)+' > '+N(cfg.C[141])]},
++      function(){return[c.fl>cfg.DV.wetFl&&ai> cfg.C[142]?'범람원 지수 '+N(c.fl)+' > '+N(cfg.DV.wetFl)+', 강수÷증발요구 '+N(ai):'침수 지수 '+N(c.wl)+' > '+N(cfg.DV.wetWl)+', 평탄한 지형','최난월 '+D(c.Tw)+' > 8°C']},
++      function(){return['강수÷증발요구 '+N(ai)+' < '+N(cfg.DV.desert)+': 사막 기준',b===9?'추운 겨울이 있어 한랭 사막':'겨울이 춥지 않음']},
++      function(){return['겨울에 비가 몰림','연속 건기 '+c.run+'개월 ≥ 2','온화한 겨울 (최한월 '+D(c.Tc)+')']},
++      function(){return['수분충족 '+P(mi)+' < '+P(cfg.DV.steppe)+': 숲이 자라기 부족',b===11?'더운 기후라 사바나':'덥지 않아 초원']},
++      function(){return['최한월 '+D(c.Tc)+' ≥ '+cfg.DV.hotT+'°C: 열대',b===13?'연속 건기 '+c.run+'개월, 수분충족 '+P(mi)+', 산불 지수 '+N(f)+' 낮음':b===12?'우림 조건은 미달, 수분충족 '+P(mi)+' > '+P(cfg.C[145])+', 산불 지수 '+N(f)+' < '+N(cfg.C[146]):'수분충족 '+P(mi)+' / 산불 지수 '+N(f)+': 숲 유지 조건 미달']},
++      function(){return['겨울에 비가 몰림','연속 건기 '+c.run+'개월 ≥ 3']},
++      function(){return['최한월 '+D(c.Tc)+' < '+cfg.DV.boreal+'°C','10°C 넘는 달 '+c.g10+'개월로 짧음',b===6?'수분충족 '+P(mi)+'로 부족해 초원':'숲이 자랄 만큼 수분 있음']},
++      function(){return[mi<cfg.DV.forest?'수분충족 '+P(mi)+' < 숲 기준 '+P(cfg.DV.forest):'수분충족 '+P(mi)+'이고 산불 지수 '+N(f)+'가 높아 숲이 밀림']},
++      function(){return['연 강수 '+Math.round(c.p)+'mm > '+cfg.DV.rainF+'mm','계절 변화가 작고 여름이 서늘함','건기 없음']},
++      function(){return['숲이 자랄 수분 (수분충족 '+P(mi)+')',b===8?'따뜻한 겨울과 여름: 상록 활엽수림':'최한월 '+D(c.Tc)+', 최난월 '+D(c.Tw)+': 낙엽수림']}
++    ][k]());return b}
++  function readBiome(cfg,T,i,p){var c=climate(cfg,T,i,p),w=[];biomeOf(cfg,T,i,p,w);
++    var S=rustF64('hp_tile_season',[[c.s,c.p,c.t,c.A,p[1]<0?-1:1,cfg.C[127],cfg.C[128]]],24,function(f,q,z){f(q[0],z)}),F=fireSim(T);
++    return {climate:c,reasons:w,season:S,fireCount:F.cnt[i],cover:F.cov[i],south:p[1]<0,soilCuts:[cfg.C[178],cfg.C[179]]}}
++  function bioDetail(T,i,b){var c=b.climate,w=b.reasons,S=b.season,k,j,pm=0,o='',g='';
++    for(k=0;k<12;k++)pm=Math.max(pm,S[k]);
++    var lo=Math.min(-10,c.Tc),hi=Math.max(30,c.Tw),y=function(t){return 4+52*(hi-t)/(hi-lo)};
++    for(j=0;j<12;j++){k=j;var h=52*S[k]/Math.max(1,pm);o+='<rect x="'+(j*20+4)+'" y="'+(56-h)+'" width="12" height="'+h+'" fill="#4a9bd9" opacity=".6"/>';g+=(j*20+10)+','+y(S[12+k])+' '}
++    ['1월','4월','7월','10월'].forEach(function(n,q){o+='<text x="'+(q*60+10)+'" y="68" font-size="9" text-anchor="middle" fill="currentColor">'+n+'</text>'});
++    var v=[['최한월 / 최난월',Math.round(c.Tc)+' / '+Math.round(c.Tw)+'°C'],['건기 (전체 / 최장 연속)',c.dry+' / '+c.run+'개월'],['식생 연료',Math.round(c.fuel*100)+'%'],['하천 범람',c.fl.toFixed(2)],['지표 유출 / 지하수 보충',Math.round(c.sf)+' / '+Math.round(c.rc)+'mm'],['지하수 저장',Math.round(c.gs)+'mm'],['범람 가능 개월',c.flm+'개월'],['100년 화재 / 식생 피복',b.fireCount+'회 / '+Math.round(b.cover*100)+'%'],['강으로 가는 물(연간)',Math.round(T.q0?T.q0[i]:c.q)+'mm'],['하천·범람 보정(경험값)','+'+Math.round(c.sup)+'mm'],['수분충족',c.pet<150?'추워서 판단 안 함':Math.round(c.mi*100)+'%'],['토양',c.tx<b.soilCuts[0]?'사질':c.tx<b.soilCuts[1]?'양토':'점토'],['계절 기온차',(2*c.A).toFixed(1)+'°C'],['비가 몰리는 때',c.s>.15?'여름':c.s<-.15?'겨울':'고른 편'],['강수÷증발요구',c.pet<150?'추워서 판단 안 함':c.ai.toFixed(2)+' (낮을수록 건조)'],['토양 과습',c.wl.toFixed(2)],['산불 지수',c.fire.toFixed(2)]];
++    return '<div><b>'+BIO[T.bio[i]][0]+'</b> · '+Math.round(c.t)+'°C · '+Math.round(c.p/10)*10+'mm</div><button id="selx" type="button" aria-label="닫기" style="position:sticky;top:0;float:right;width:32px;height:32px">×</button><div><ul style="margin:4px 0;padding-left:18px">'+w.map(function(x){return '<li>'+x.replace(/</g,'&lt;')+'</li>'}).join('')+'</ul>'
++      +v.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:10px;max-width:330px"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')
++      +'<svg viewBox="0 0 244 72" style="width:100%;max-width:330px;display:block" role="img" aria-label="월별 기온과 강수">'+o+'<polyline points="'+g+'" fill="none" stroke="#ff8a3d" stroke-width="2"/></svg><div style="font-size:10px;opacity:.8">선: 월 기온 ('+Math.round(c.Tc)+'~'+Math.round(c.Tw)+'°C) · 막대: 월 강수 (최대 '+Math.round(pm)+'mm) · '+(b.south?'남반구':'북반구')+'</div></div>'}
++
++  function fireSim(T){if(T.fs)return T.fs;var n=T.vv.length,off=[0],adj=[],i,j;
++    for(i=0;i<n;i++){var nl=T.nbr[i];for(j=0;j<nl.length;j++)adj.push(nl[j]);off.push(adj.length)}
++    // 피복·연료 입력과 화재 모의는 Rust 가 기후 저장소에서 바로 계산
++    if(!T.clm||!window.__hpRust.hp_climate_select(T.clm.hpId))climateRust(LAST.config,T);
++    var R=rustF64('hp_fire_run',[T.kind,Uint8Array.from({length:n},function(_,q){return T.lk[q]?1:0}),off.concat(adj)],2*n,function(f,p,o){f(p[0],p[1],p[2],adj.length,n,o)});
++    return T.fs={cov:window.__hpOwn(Float32Array.from(R.subarray(0,n))),cnt:window.__hpOwn(Float32Array.from(R.subarray(n)))}}
++  function lakeSim(cfg,T,i){var n=T.kind.length,off=[0],adj=[],lk=new Float64Array(n),k;
++    for(k=0;k<n;k++){adj.push.apply(adj,T.nbr[k]);off.push(adj.length);lk[k]=T.lk[k]?1:0}
++    var c=climate(cfg,T,i,T.vv[i]),R=rustF64('hp_lake_info',[[c.t,c.A,c.sun,T.vv[i][1]<0?-1:1,cfg.C[129],cfg.C[130]],off,adj,lk],15,function(f,p,o){f(p[0],p[1],p[2],adj.length,p[3],n,i,o)});
++    return {n:R[13],m:Array.from(R.subarray(0,12)),ev:R[12],p:c.p,veg:['거의 없음','수초·갈대 무성','가장자리 수초대','얕은 연안에만'][R[14]]}}
++  function lakeInfo(l){return '<div>호수 '+l.n+'칸 · 수온 '+Math.round(Math.min.apply(0,l.m))+'~'+Math.round(Math.max.apply(0,l.m))+'°C</div><div>월별 수온 '+l.m.map(Math.round).join(' ')+'</div><div>연 증발 '+Math.round(l.ev)+'mm · 강수 '+Math.round(l.p)+'mm</div><div>수생 식생: '+l.veg+'</div>'}
++  function eco(T,i,col){if(T.kind[i]<2||T.lk[i]||!T.bio)return col;
++    var r=T.ecoC;if(!r){var n=T.kind.length,off=[0],adj=[],bc=[],k;for(k=0;k<n;k++){adj.push.apply(adj,T.nbr[k]);off.push(adj.length)}BC.forEach(function(c){bc.push(c[0],c[1],c[2])});
++      r=T.ecoC=window.__hpOwn(rustF64('hp_eco',[off,adj,T.bio,bc],4*n,function(f,p,o){f.apply(null,p.concat([adj.length,n,BC.length,o]))}));Promise.resolve().then(function(){T.ecoC=null})}
++    return r[4*i+3]>0?mx(col,[r[4*i],r[4*i+1],r[4*i+2]],r[4*i+3]):col}
++  function report(T){holdClimate(LAST.config,T);var n0=T.vv.length,land=new Float64Array(n0),i;for(i=0;i<n0;i++)land[i]=T.kind[i]>1&&!T.lk[i]?1:0;
++    var R=rustF64('hp_report',[land],30,function(f,p,o){f(p[0],n0,o)}),n=R[0]||1,key='p aet pet sw q sf rc mi run wl fl res dS'.split(' '),S={},g=function(k){return Math.round(S[k]/n)};
++    key.forEach(function(k,j){S[k]=R[5+j]});
++    return {p:g('p'),p10:Math.round(R[1]),p50:Math.round(R[2]),p90:Math.round(R[3]),aet:g('aet'),pet:g('pet'),sw:g('sw'),q:g('q'),sf:g('sf'),rc:g('rc'),dS:g('dS'),mi:Math.round(100*S.mi/n),run:(S.run/n).toFixed(1),wl:(S.wl/n).toFixed(2),fl:(S.fl/n).toFixed(2),res:R[4].toFixed(2),mq:Array.from(R.subarray(18,30),function(x){return Math.round(x/n)})}}
++  function reportHtml(r){return '<div style="font-size:11px;max-width:300px">전 지구 육지 평균 강수 '+r.p+'mm (p10 '+r.p10+' · p50 '+r.p50+' · p90 '+r.p90+')<br>증발산 실제 '+r.aet+' / 잠재 '+r.pet+'mm<br>토양 저장 '+r.sw+'mm · 저장 변화 '+r.dS+'mm<br>유출 '+r.q+'mm (지표 '+r.sf+') · 지하수 보충 '+r.rc+'mm<br>월별 유출 '+r.mq.join(' ')+'<br>수분충족 '+r.mi+'% · 연속 건기 '+r.run+'개월<br>과습 '+r.wl+' · 범람 '+r.fl+'<br>최대 물수지 잔차 '+r.res+'mm</div>'}
++  var ENV={mi:['수분충족',0,1,function(c){return c.mi},'부족','충분'],ai:['강수÷증발',0,2,function(c){return c.ai},'건조','습윤'],A:['계절 기온차',0,60,function(c){return 2*c.A},'0°C','60°C'],s:['비 시기',-1,1,function(c){return c.s},'겨울 집중','여름 집중'],dry:['연속 건기',0,12,function(c){return c.run},'0개월','12개월'],fire:['산불',0,1,function(c){return c.fire},'낮음','높음'],res:['물수지 잔차',0,5,function(c){return Math.abs(c.res)},'0mm','5mm'],burn:['화재 이력(100년)',0,12,function(c,T,i){return fireSim(T).cnt[i]},'0회','12회+'],cover:['식생 피복',0,1,function(c,T,i){return fireSim(T).cov[i]},'적음','많음'],gs:['지하수 저장',0,200,function(c){return c.gs},'0mm','200mm'],q:['연 유출',0,800,function(c){return c.q},'0mm','800mm'],fl:['하천 범람',0,1,function(c){return c.fl},'낮음','높음'],fuel:['식생 연료',0,1,function(c){return c.fuel},'적음','많음'],wl:['토양 과습',0,.5,function(c){return c.wl},'낮음','높음'],tx:['토양 입도',0,1,function(c){return c.tx},'모래','점토'],Tc:['최한월',-40,30,function(c){return c.Tc},'-40°C','30°C'],Tw:['최난월',-10,40,function(c){return c.Tw},'-10°C','40°C']},ENVC=[0x2c3e8f,0x2fa4a9,0xe8e27a,0xd9482b];
++  function envCol(cfg,env,T,i,p){if(T.kind[i]<2||T.lk[i])return bioCol(cfg,T,i,p);var k0=env,wet=k0==='mi'||k0==='ai',c0=climate(cfg,T,i,p);if(wet&&c0.pet<150)return hex(0x8c9199);var q=ENV[k0],x=Math.max(0,Math.min(.999,(q[3](climate(cfg,T,i,p),T,i)-q[1])/(q[2]-q[1])));if(wet)x=.999-x;return rampTile(T,'env_'+k0,i,function(t){if(T.kind[t]<2||T.lk[t])return 0;var y=Math.max(0,Math.min(.999,(q[3](climate(cfg,T,t,T.vv[t]),T,t)-q[1])/(q[2]-q[1])));return (wet?.999-y:y)*3},envPal(k0).map(function(c,j){return [j,hex(c)]}),false)}
++  function envPal(k){return k==='s'?[0x2c6fbf,0xbfd3e0,0xe8d3b0,0xd9682b]:ENVC}
++  function envLegend(env,report){var q=ENV[env];return '<div style="width:250px"><b>'+q[0]+'</b><div style="height:9px;border-radius:5px;background:linear-gradient(90deg,'+(env==='mi'||env==='ai'?envPal(0).slice().reverse():envPal(env)).map(function(n){return '#'+('00000'+n.toString(16)).slice(-6)}).join()+')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>'+q[4]+'</span><span>'+q[5]+'</span></div>'+(env==='res'?reportHtml(report):'')+(env==='mi'||env==='ai'?'<div style="font-size:11px">회색: 너무 추워 증발이 거의 없는 곳</div>':'')+'</div>'}
++  (function(){var bio=document.getElementById('bio'),last=bio,made={};
++    Object.keys(ENV).forEach(function(k){var b=document.createElement('button');b.id='env_'+k;b.type='button';b.textContent=ENV[k][0];last.parentNode.insertBefore(b,last.nextSibling);last=b;made[k]=b;
++      b.addEventListener('click',function(){setView('bio',k)})});
++    window.__envSync=function(){Object.keys(made).forEach(function(k){made[k].classList.toggle('on',UI.env===k)})}})();
++
++  function bioCol(cfg,T,i,p){var c,g;if(glacSea(cfg,T,i,p)||(T.kind[i]>1&&!T.lk[i]&&T.bio[i]===0))return glacCol(cfg,p);
++    // biome view: the sea is pushed back to a dark, nearly colourless slate (depth still reads as a slightly lighter shelf) so the land colours stand out
++    if(T.kind[i]<2&&!T.lk[i]&&!(T.dl&&T.dl[i])){c=tileCol(cfg,T,i,p);g=.3*c[0]+.59*c[1]+.11*c[2];return mx(mx(c,[g,g,g],.82),[.10,.115,.14],.5)}
++    if(T.dl&&T.dl[i]||T.kind[i]<2||T.lk[i])return tileCol(cfg,T,i,p);c=BIO[T.bio[i]][1];g=.3*c[0]+.59*c[1]+.11*c[2];return mx(c,[g,g,g],.3)}
++
++  // ---------- sea regions: oceans / seas / gulfs ----------
++  // distance-from-coast watershed: every sea tile floods downhill from the open-water peaks; basins whose divide is shallow are merged, so narrow straits and necks stay as borders
++  // 바다·대륙 분류와 이름은 Rust hp_maps 가 계산
++  function nameMaps(cfg,T){var nb=T.bnb,n=nb.length,off=[0],adj=[],ac=new Float64Array(n),i,len=0;
++    for(i=0;i<n;i++){adj.push.apply(adj,nb[i]);off.push(adj.length);ac[i]=T.ac&&T.ac[i]>=0?T.ac[i]:-1}
++    var R=rustF64('hp_maps',[off,adj,T.kind,ac,cfg.C],3*n,function(fn,p,o){len=fn(p[0],p[1],p[2],p[3],p[4],cfg.C.length,cfg.seed,cfg.level,adj.length,n,o)});
++    var api=window.__hpRust,J=JSON.parse(new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.hp_maps_ptr(),len).slice()));
++    T.sr=window.__hpOwn(new Int16Array(R.subarray(0,n)));T.sd=window.__hpOwn(new Int16Array(R.subarray(n,2*n)));T.ln=window.__hpOwn(new Int16Array(R.subarray(2*n)));T.sinfo=window.__hpRecords(J.sinfo);T.linfo=window.__hpRecords(J.linfo)}
++
++  function seaInfo(T,i){var q=T.sinfo[T.sr[i]];return '<b>'+q.name+'</b> · '+q.cls+' · 전체 바다의 '+Math.round(q.wshare*100)+'% · 해안까지 '+T.sd[i]+'칸'}
++
++  function updNames(force,show){if(show===undefined)show=UI.showNames;var on=!animating||force;seaG.visible=on&&(show||!!force);
++    seaG.children.forEach(function(sp){sp.visible=sp.userData.kind==='land'?(show&&!animating):(show||!!force)})}
++  function buildSeaLabels(S,vs){var o;while(seaG.children.length){o=seaG.children.pop();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}}
++    S.sinfo.slice(0,24).map(function(q){return [q,'sea']}).concat(S.linfo.map(function(q){return [q,'land']})).forEach(function(qq){var q=qq[0],p=q.pos,c=document.createElement('canvas');c.width=320;c.height=72;var x=c.getContext('2d');
++      x.font='700 34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=8;x.strokeStyle='rgba(0,0,0,.7)';x.strokeText(q.name,160,36);x.fillStyle=qq[1]==='land'?'#ffe9a8':'#fff';x.fillText(q.name,160,36);
++      var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})),sc=q.cls==='대양'?1.15:q.cls==='바다'?1:.85;
++      sp.userData.bw=.32*sc;sp.userData.bh=.072*sc;sp.scale.set(.32*sc,.072*sc,1);sp.position.set(p[0]*1.03,p[1]*1.03,p[2]*1.03);sp.userData.kind=qq[1];seaG.add(sp)});
++    updNames(false,vs.showNames)}
++
++  function bioLegend(S){var i,o=[],C=S.counts,L=S.total;
++    var pc=function(k){return L?C[k]*100/L:0},bar=pc(0)+pc(9)+pc(10),poor=pc(1)+pc(2)+pc(6);for(i=0;i<BIO.length;i++)o.push(i);if(L)o.sort(function(x,y){return C[y]-C[x]});   // biggest first
++    return '<div style="display:flex;flex-wrap:wrap;gap:2px 8px;max-width:330px;font-size:11px;margin-top:4px">'+o.map(function(k){var b=BIO[k];return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;background:#'+('00000'+b[2].toString(16)).slice(-6)+'"></i>'+b[0]+(L?' '+pc(k).toFixed(1)+'%':'')+'</span>'}).join('')+'</div>'
++      +(L?'<div style="font-size:11px;margin-top:4px">불모지(빙원·사막) <b>'+bar.toFixed(0)+'%</b> · 척박지(툰드라·고산·스텝) <b>'+poor.toFixed(0)+'%</b>'+(bar>18?' · 불모지 많음 → 습도↑':bar<8?' · 불모지 적음 → 습도↓':' · 적정')+'</div>':'')}
++  var rgOpen=false;function collapseLegend(){rgOpen=false;var g=document.querySelector('.rg.open');if(g)g.classList.remove('open')}
++
++
++
++
++
++
++  // ---------- tectonic world: plates grown on a fixed fine grid, everything else is a function of position ----------
++  // PlateStageCache: 판·저해상도 격자 단계의 캐시. 월드 데이터(WorldSnapshot)가 아님
++  var PlateStageCache={seed:null},PLATES=null;
++
++  // domain warp: plate borders stop following the reference grid and become organic
++
++
++
++
++  // ---------- volcanoes: a consequence of the tectonic field, not a separate lottery ----------
++  // A volcano stands where the stress field lets magma rise, and its size and activity come from the same numbers (convergence m, border
++  // distance d, plate motion). There is no fixed count and no coin toss for whether a vent is alive:
++  //   arc      the field's own arc ridge (kd 2 continental margin / kd 4 island arc: the overriding plate, ridge at the slab's melting distance d~.05)   lam = m * ridge(d)
++  //   rift     the axis of a continental rift (kd 5)                                                                                                 lam = m * axis(d)
++  //   hotspot  a mantle plume: fixed under the moving plate, so independent of borders (a stress-free interior or a ridge); the plate's rotation
++  //            drags older edifices away, they shrink and sink, the track stops at a trench
++  // Candidates are sampled on a fixed 20000-point sphere, ranked by tectonic strength, then thinned with a seeded, variable exclusion radius.
++  // This keeps volcanic belts tectonically aligned but gives them natural clusters and gaps; a higher threshold and wider spacing reduce vent density. A vent is active when its
++  // boundary moves fast, dormant when the motion is weak (hotspot tracks: only the plume end is active). Each volcano is a mountain massif added in volH().
++
++  // md 0: old edifices (built before erosion -> worn down, dormant) · 1: young cones (after erosion, active) · 2: caldera collapse of dormant ones
++
++  // Index each edifice only in the spatial cells intersecting its influence radius.
++  // Height evaluation then visits nearby cones rather than scanning the entire volcano list.
++  // what the plate/stress data says about a point: its plate, the border it belongs to, the border kind and strength. field() and the volcanoes both read this.
++  //   kd: 0 none · 1 continent-continent collision · 2 continental-margin arc (continent overrides ocean) · 3 trench side (subducting plate) · 4 island arc (ocean overrides ocean) · 5 continental rift · 6 ridge / other divergence
++  // ---- v46 smooth plate lookup ----
++  // Nearest-cell lookup quantises everything to the fine grid (1.5 tiles): plate borders became saw teeth, and the border distance / kind jumped
++  // wherever the nearest border cell changed. Now the plate is the winner of a Gaussian vote of the cells around the point, and border distance,
++  // convergence and shear are Gaussian-weighted averages over the same-plate cells there, so borders are smooth curves and the relief has no seams.
++     // scratch buffers: tec() runs ~3 times per tile and used to allocate two arrays each time
++
++  // ---- Rust terrain kernel bridge: tec()/field() run in wasm (hp_tec_point / hp_field_point).
++  // The result objects keep the same shape as the JS versions, so every caller is unchanged.
++  // The JS versions (tecJS / fieldJS) remain only as a fallback when the wasm is not available.
++  var RF={api:null,W:null,pIn:0,pQ:0,pOut:0};
++
++  function rfSync(api,W){
++    if(api!==window.__hpRust||W!==PlateStageCache)throw new Error('rfSync: 판 데이터가 없는 인스턴스');
++    api.hp_plate_grid_apply();api.hp_fw_from_plates(W.m);
++    api.hp_fw_nplate(W.pa.length);RF.W=W;
++  }
++  // returns a 26-slot Float64Array, or null when the wasm bridge is not usable
++
++
++  // many points in one wasm call: returns Float64Array with 26 slots per point, or null
++
++  // many points through tec() in one wasm call; returns an array of tec result objects
++
++
++
++  // The crust map is the first-order height field: thick cratonic interiors rise,
++  // continental margins stay shallow (the shelf), and oceanic crust descends into the basin.
++  // Noise rounds the relief; plate motion is applied afterward as a tectonic overprint.
++
++
++
++
++  // Coarse-to-fine terrain: global low-frequency relief is evaluated on a half-resolution icosphere.
++  // High-frequency FBM bands are restored analytically on every fine corner; tectonic/crust margins
++  // transition smoothly to exact field() evaluation. Categorical plate and crust labels stay exact.
++  function terrainCoarseLevel(cfg){return Math.min(cfg.level,Math.max(16,Math.round(cfg.level/2)))}
++
++  // The fine and coarse icospheres are generated from the same 20 base faces and the
++  // same triangular row order. For every fine face, calculate its parent coarse face
++  // and barycentric weights directly. No spatial hashing, nearest-vertex scan, or
++  // per-tile triangle solve is needed during terrain generation.
++  ;
++  function refreshFieldLattice(cfg,W){
++    var F=terrainCoarseLevel(cfg);if(W.coarse&&W.coarse.F===F)return W.coarse;
++    RF.W=null;
++    var r=rustF64('hp_world_lattice',[[cfg.G.mt,cfg.DV.riftD,cfg.DV.riftW,cfg.G.sea,cfg.C[1205],cfg.C[1206]]],4,function(f,p,o){f(F,W.m,W.pa.length,cfg.seed>>>0,p[0],o)});
++    W.sea=r[0];W.sr=r[1];W.lo=r[2];W.hi=r[3];
++    return W.coarse={F:F};
++  }
++
++  // ---- v41 realistic plate shapes ----
++    // Real plates are large rigid caps with long, smoothly curving margins that meet in triple junctions, not noisy blobs.
++    // Each plate is a seeded anisotropic region (elongated along its own axis, bent into a gentle arc) in a smoothly warped space; every tile belongs to the
++    // plate with the lowest cost (distance in that plate's own metric - area bias). The bias is iterated until every plate has its planned area.
++    // Single-tile spikes are filtered and pieces cut off from their plate are handed to the neighbour they touch, so every plate stays one connected piece.
++
++  // Continent-layout presets (index = CRUST_MODE: 0 supercontinent, 1 normal, 2 small continents).
++  //   share    fraction of the globe given to continental plates (crust is still exactly 40% of the globe)
++  //   coreMul  number of crust cores in the world = "지각 핵 수" option x coreMul  (one core = one continent)
++  //   alpha    how unequal the continents are: core k gets the size share (k+1)^-alpha, so 3 = one giant + crumbs, 0 = all equal (normal mode: .65 -> the biggest of 6 continents is about 30% of the crust)
++  //   jit      random variation of those shares (+-)
++  //   pure     chance that a continental plate is "pure" (extra crust) rather than mixed ocean+continent (less crust) · plateW = that bias
++  //   terrPen  score lost near the border between two cores' territories: this is what keeps continents apart (terrR = width in cell spacings)
++  //   seamPen  score lost next to a plate seam (seamR = width) · edgeW weight of the distance from a PASSIVE oceanic-plate edge (the shelf stays inside the plate) · actB bonus next to an ACTIVE (convergent) one (coast on the border) · noise weight of the coast noise (the "대륙 모양 복잡도" option scales it)
++  var CM_T=[{share: __C[1264],coreMul: __C[1265],alpha:3,jit: __C[1266],pure: __C[1267],plateW: __C[1268],terrPen: __C[1269],terrR: __C[1270],seamPen:0,seamR:1,edgeW: __C[1271],actB: __C[1272],noise: __C[1273]},
++            {share: __C[1274],coreMul:3,alpha: __C[1275],jit: __C[1276],pure: __C[1277],plateW: __C[1278],terrPen:3,terrR: __C[1279],seamPen:0,seamR:1,edgeW: __C[1280],actB: __C[1281],noise: __C[1282]},
++            {share: __C[1283],coreMul:6,alpha: __C[1284],jit: __C[1285],pure: __C[1286],plateW: __C[1287],terrPen:3,terrR: __C[1288],seamPen: __C[1289],seamR:1,edgeW: __C[1290],actB: __C[1291],noise: __C[1292]}];
++  // Crust map. Cell partition = unchanged (random-frontier cells inside each continental plate);
++  // cores and cell expansion = score ranking of the cells (see the comment inside).
++  // Geometry and adjacency are invariant across seeds; retain them instead of rebuilding maps/edge keys.
++  var WORLD_TOPO=null;
++  var TILE_GRAPH_CACHE=null,CORNER_GRAPH_CACHE=null;
++
++
++
++
++  // ---------- hydrology data classes (used by the generator) ----------
++  // the river network of a finished world: nodes, segments, stems, systems, basins, tile index. No gameplay in here.
++  // ---------- rain shaping ----------
++  // The vapour sweep (climateFinal) decides how much water the air carries; this class decides how that turns into rain on the tiles.
++  // Kept separate so the sweep stays a plain transport model and the rain look can be tuned in one place.
++  //  orographic : share of the passing vapour that one tile wrings out. Slope is derived once from the neighbourhood's mean upslope,
++  //               then the effect saturates so a ridge is a strong but finite sink instead of stripping the air bare in a single step
++  //  rainFrom   : rain on a tile = baseline (frontal / convective rain that follows the vapour the tile sees) + what the slope squeezes out.
++  //               Without the baseline the lowlands only got the leftovers (about 1% of the air per tile) and ridges 60x more
++  //  compress   : rank-preserving power law applied to the final rain field: windward ridges stay the wettest places, but not by a factor of fifty
++  // neighbour weights, per-tile constants and sweep order for both moisture solves (Rust)
++
++  // ---------- flow around obstacles ----------
++  // Flow lives on the edges of the tile graph. Each tile has a conductance c (0 = wall, 1 = open); an edge uses the smaller of its two tiles.
++  // A potential-flow correction makes the divergence the wanted one, so water / air goes AROUND an island or a ridge and closes up behind it:
++  //   sum_j c_ij (chi_j - chi_i) = sum_j (c_ij - keepDiv) f0_ij ,   f_ij = c_ij (f0_ij - (chi_j - chi_i))     (keepDiv 1: keep f0's divergence, 0: remove it)
++  // Graph-Laplacian solver (L = D - W): aggregation multigrid as the preconditioner of a conjugate-gradient iteration. Converges in tens of cycles whatever the tile count,
++  // where the plain relaxation it replaces needed thousands of sweeps and still stopped at its iteration cap.
++
++
++  // Wind and ocean-current solves use the same immutable tile geometry. Reuse the
++  // edge directions / CSR adjacency instead of rebuilding a second ~550k-edge operator.
++  ;
++
++  // Ocean currents: the wind drags the surface water along the zonal belts (trades west, westerlies east, polar easterlies west). Coasts and
++  // islands are walls, the flow is corrected to go around them, so gyres, coast-following boundary currents and wakes behind islands follow
++  // from the geometry instead of from rules. Poleward flow carries warm water, equatorward flow cold water.
++  // ---- sea-level annual-mean surface temperature by latitude: Budyko-Sellers / North energy balance, solved once ----
++  // absorbed sunlight Q*S(x)*(1-albedo(T)) = outgoing infrared (A+B*T) + heat carried poleward by air and ocean (diffusion, D).  x = sin(latitude).
++  // S(x) = 1 - 0.477*P2(x): the annual sunlight falls from equator to pole.  Albedo jumps from 0.30 to 0.62 once the surface is colder than about -10C (ice, snow), so the cold gets colder.
++  // A, B are the satellite fit (North & Coakley); D is tuned until the result matches Earth's observed zonal means (equator ~27, 30deg ~19, 60deg ~-2, 80deg ~-17, global ~14.3C).
++  var EBM=null;
++  // Rust 커널 공용 호출: 입력들을 f64로 복사하고 결과 f64 배열을 돌려준다
++  // 블록 묶기: 숫자는 Rust 저장소 번호, 배열은 [길이, 값...]
++
++  function rustF64(name,inputs,outLen,call){
++    var api=window.__hpRust;if(!api||!api[name])throw new Error(name+': Rust 커널을 쓸 수 없음');
++    var ps=inputs.map(function(a){return api.hp_alloc_f64(a.length||1)}),o=api.hp_alloc_f64(outLen||1);
++    try{inputs.forEach(function(a,i){new Float64Array(api.memory.buffer,ps[i],a.length).set(a)});
++      call(api[name],ps,o);return new Float64Array(api.memory.buffer,o,outLen).slice();
++    }finally{ps.forEach(function(p,i){api.hp_free_f64(p,inputs[i].length||1)});api.hp_free_f64(o,outLen||1)}
++  }
++  function ebmSolve(cfg){
++    var r=rustF64('hp_ebm_solve',[cfg.C.slice(1437,1447)],120,function(f,p,o){f(p[0],o)});
++    return {xs:r.subarray(0,60),T:r.subarray(60)}}
++  function zonalT(cfg,y){if(!EBM)EBM=ebmSolve(cfg);var x=Math.min(1,Math.abs(y)),X=EBM.xs,T=EBM.T,M=X.length,j,u;
++    if(x<=X[0])return T[0]+cfg.G.tmp;if(x>=X[M-1])return T[M-1]+cfg.G.tmp;j=Math.min(M-1,Math.max(1,Math.ceil(x*M- cfg.C[1447])));u=(x-X[j-1])/(X[j]-X[j-1]);return T[j-1]+(T[j]-T[j-1])*u+cfg.G.tmp}
++  // sea surface: the zonal mean, shifted by what the currents carry (a western boundary current brings several K of warmth poleward, an eastern one cold water equatorward).
++  // Ice-free sea cannot be colder than its freezing point (-1.8C), and the tropical sea saturates just under 30C (evaporation and cloud brake any further warming).
++
++  // Per-vertex climate basis is independent of terrain height and is reused by both climate passes.
++  // Cache by the exact vertex-array identity; a newly generated globe receives a new cache.
++
++
++
++  // Wind: the zonal belts get slow large-scale meanders, then high ground acts as a soft barrier (conductance falls with height): the air is
++  // slowed over a range, piles up on the windward side and flows AROUND it / through passes, closing up again on the lee side.
++  // Only the obstacle effect is added, the divergence of the belts themselves (Hadley convergence at the equator) is kept.
++
++
++
++
++
++
++
++
++
++
++
++
++  // tiny badge: how long the last generation took
++  var calcMs=0;
++  // option changes wait for the apply button (pending) instead of rebuilding the world on every tap
++  function markPending(on){pending=on!==false;try{var sn=document.getElementById('seednum');if(sn)sn.textContent='맵 번호 '+seed;var b=document.getElementById('genb');if(b){b.textContent=pending?'생성 ●':'생성';b.classList.toggle('on',pending)}var a=document.getElementById('genb2');if(a){a.textContent=pending?'생성 ●':'생성';a.style.background=pending?'#e8edf5':'#1c2636';a.style.color=pending?'#10151f':'inherit'}}catch(x){console.warn('[hp L3399]',x)}}
++  function calcBadge(t,ms){try{if(ms!==undefined)calcMs=ms;var e=document.getElementById('calcBadge');if(!e){e=document.createElement('div');e.id='calcBadge';e.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 2px);white-space:nowrap;pointer-events:none;z-index:5;padding:2px 7px;border-radius:9px;font:11px sans-serif;color:#fff;background:rgba(0,0,0,.45);pointer-events:none';document.body.appendChild(e)}var r=window.__hpRustMetrics||{calls:{},totalMs:0},calls=0;Object.keys(r.calls||{}).forEach(function(k){calls+=r.calls[k]});e.textContent=calcMs?'생성 '+(calcMs/1000).toFixed(1)+'초 · '+(window.__hpRustStatus||'Rust 상태 미확인')+' · Rust '+Math.round(r.totalMs||0)+'ms/'+calls+'회':'생성 중 · '+(window.__hpRustStatus||'Rust 준비 중');
++  }catch(x){console.warn('[hp L3400]',x)}}
++
++  // 포팅 비교용 지문: 주소에 fp 가 있을 때만 결과 배열의 해시를 화면에 보여 줌
++  function fingerprint(cfg,T){var out=['seed='+cfg.seed+' level='+cfg.level];Object.keys(T||{}).sort().forEach(function(k){var a=T[k];if(!a||typeof a!=='object')return;
++    var str;try{str=ArrayBuffer.isView(a)?Array.prototype.join.call(a,','):JSON.stringify(a,function(q,v){return v instanceof Float64Array&&v.length===3||/^(nbr|bnb)$/.test(k)&&ArrayBuffer.isView(v)?Array.from(v):v})}catch(e){return}
++    var h=2166136261,i;for(i=0;i<str.length;i++)h=Math.imul(h^str.charCodeAt(i),16777619);out.push(k+' '+(a.length===undefined?'-':a.length)+' '+(h>>>0).toString(16))});
++    return out.join('\n')}
++  function showFingerprint(text){
++    var el=document.getElementById('hp-fp');if(!el){el=document.createElement('textarea');el.id='hp-fp';el.readOnly=true;el.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;height:40vh;z-index:99999;font:12px monospace';el.onclick=function(){el.select()};document.body.appendChild(el)}
++    el.value=text}
++  // ---------- three.js ----------
++  var renderer=(function(){var c=document.createElement('canvas'),pr=1;c.style.display='block';var w2=!!document.createElement('canvas').getContext('webgl2');
++    return{domElement:c,capabilities:{isWebGL2:w2,getMaxAnisotropy:function(){return 8}},setPixelRatio:function(r){pr=r},setSize:function(w,h){c.width=Math.floor(w*pr);c.height=Math.floor(h*pr);c.style.width=w+'px';c.style.height=h+'px'},getClearColor:function(k){return k.setRGB(0,0,0)},getClearAlpha:function(){return 0}}})();
++  window.__hpWebGL2=!!renderer.capabilities.isWebGL2;window.__hpWebGL=true;
++  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
++  stage.appendChild(renderer.domElement);
++  // Big buffers drop their CPU copy after upload (onUpload), so a restored WebGL context cannot re-upload them:
++  // pause drawing while the context is gone and rebuild the meshes when it comes back.
++  var glLost=false;renderer.domElement.addEventListener('webglcontextlost',function(){glLost=true});
++  renderer.domElement.addEventListener('webglcontextrestored',function(){glLost=true;build()});
++  var scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1, __C[1716],50);
++  var dist= __C[1717],cz= __C[1718],gameView=true,tiltNow=0,ATM=null;cam.position.z=dist;scene.fog=new THREE.Fog(0x86a6cc,900,1000);
++  var sun=new THREE.DirectionalLight(0xfff0d8, __C[1719]);sun.position.set(3,2,4);scene.add(sun);var rim=new THREE.DirectionalLight(0x8fb6ff, __C[1720]);rim.position.set(-3,-1,-2);scene.add(rim);
++  scene.add(new THREE.HemisphereLight( __C[1721],0x6d5f4c, __C[1722]));
++  var globe=new THREE.Group();scene.add(globe);
++  globe.rotation.x= __C[1723];
++
++  // ---------- latitude lines: every 15deg, stronger at 30/60, equator, tropics and polar circles coloured + labelled ----------
++  var latG=new THREE.Group();latG.visible=false;scene.add(latG);var seaG=new THREE.Group();seaG.visible=false;scene.add(seaG);var resG=new THREE.Group();resG.visible=false;scene.add(resG);
++  (function(){
++    var LR= __C[1724],defs=[],a,k;
++    for(a=-75;a<=75;a+=15)defs.push([a,a===0?0xffffff:0xffffff,a===0? __C[1725]:(a%30===0? __C[1726]: __C[1727]),a===0?'적도 0°':Math.abs(a)%30===0?Math.abs(a)+'°'+(a>0?'N':'S'):'']);
++    defs.push([ __C[1728],0xffc857, __C[1729],'북회귀선 23.4°N'],[- __C[1730],0xffc857, __C[1731],'남회귀선 23.4°S'],[ __C[1732],0x8fd3ff, __C[1733],'북극권 66.6°N'],[- __C[1734],0x8fd3ff, __C[1735],'남극권 66.6°S']);
++    function label(txt,col){var c=document.createElement('canvas');c.width=256;c.height=64;var x=c.getContext('2d');x.font='600 30px sans-serif';x.textAlign='center';x.textBaseline='middle';
++      x.lineWidth=7;x.strokeStyle='rgba(0,0,0,.65)';x.strokeText(txt,128,32);x.fillStyle='#'+('00000'+col.toString(16)).slice(-6);x.fillText(txt,128,32);
++      var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));sp.scale.set(.2,.05,1);sp.userData.bw=.2;sp.userData.bh=.05;return sp}
++    defs.forEach(function(d){var la=d[0]*Math.PI/180,pts=[],cl=Math.cos(la),sl=Math.sin(la);
++      for(k=0;k<128;k++){var l=k/128*2*Math.PI;pts.push(cl*Math.cos(l)*LR,sl*LR,cl*Math.sin(l)*LR)}
++      var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
++      latG.add(new THREE.LineLoop(g,new THREE.LineBasicMaterial({color:d[1],transparent:true,opacity:d[2]})));
++      if(d[3])[ __C[1736], __C[1737]+Math.PI].forEach(function(l){var sp=label(d[3],d[1]);sp.position.set(cl*Math.cos(l)* __C[1738],sl* __C[1739],cl*Math.sin(l)* __C[1740]);latG.add(sp)})})
++  })();
++
++  // ---------- rivers ----------
++  // chains of tile-corner points -> nudged by a position-based meander field (stronger on flat ground, so confluences stay joined) -> Catmull-Rom spline -> ribbon that widens continuously with the flow
++  function riverTris(cfg,T,cent,top){
++    var m=cent.length,c3=new Float64Array(3*m),cs=new Float64Array(m),start=[0],ids=[],acc=[],sea=[],i;
++    for(i=0;i<m;i++){c3.set(cent[i],3*i);cs[i]=top.relief?top.CS(i)-cfg.C[1884]+cfg.C[1884]:0}
++    T.rch.forEach(function(c){for(var j=0;j<c.p.length;j++){ids.push(c.p[j]);acc.push(c.a[j])}start.push(ids.length);sea.push(c.sea?1:0)});
++    if(!ids.length)return {arr:[]};
++    var K=[8/cfg.level,cfg.C[1741],T.T,top.relief?1:0].concat(cfg.C.slice(1769,1791),cfg.C[1884]);
++    var R=rustF64('hp_river_arrows',[c3,cs,start,ids,acc,sea,K],1+9*ids.length,function(f,p,o){f(p[0],p[1],m,p[2],p[3],p[4],p[5],sea.length,ids.length,p[6],o)});
++    return {arr:R.subarray(1,1+R[0])}}
++
++  // smooth river: Catmull-Rom spline through the chain's corner points (so tributaries, confluences and the mouth still meet exactly), the same small position-based meander
++  // at every shared corner, width growing with the discharge, and every point of the ribbon (centre + both banks) sitting on the terrain surface found by surf(P, corner)
++  // v13: the river path follows hex corners, which zig-zags with the hex grid. Relax it before adding meander noise; end points and junction corners (shared by several chains) stay fixed so tributaries still meet their parent.
++  function riverJunctions(T,n){var J=window.__hpRiverJ;if(J&&J.T===T&&J.n===n)return J.cnt;var cnt=new Uint8Array(n);T.rch.forEach(function(c){for(var i=0;i<c.p.length;i++)if(cnt[c.p[i]]<255)cnt[c.p[i]]++});window.__hpRiverJ={T:T,n:n,cnt:cnt};return cnt}
++
++  // Cached topology and batched terrain-surface intersections for river ribbons.
++  function hpRiverSurfCache(top){
++    var api=window.__hpRust,old=window.__hpSurfTopology;
++    if(old&&old.v===top.v&&old.cent===top.cent&&old.f===top.f&&old.vf===top.vf)return old.ptr;
++    if(old&&old.ptr&&api&&api.hp_surf_cache_free){try{api.hp_surf_cache_free(old.ptr)}catch(e){console.warn('[hp L3494]',e)}}
++    if(!api||!api.hp_surf_cache_new)return 0;
++    var nv=top.v.length,nt=top.cent.length,nf=0,nvf=0,i,j;
++    for(i=0;i<nt;i++)nf+=top.f[i].length;
++    for(i=0;i<nv;i++)nvf+=top.vf[i].length;
++    var p={};
++    try{
++      p.v=api.hp_alloc_f64(nv*3);p.c=api.hp_alloc_f64(nt*3);
++      p.fo=api.hp_alloc_u32(nt+1);p.fi=api.hp_alloc_u32(nf);
++      p.vo=api.hp_alloc_u32(nv+1);p.vi=api.hp_alloc_u32(nvf);
++      var mem=api.memory.buffer;
++      var vv=new Float64Array(mem,p.v,nv*3),cc=new Float64Array(mem,p.c,nt*3);
++      var fo=new Uint32Array(mem,p.fo,nt+1),fi=new Uint32Array(mem,p.fi,nf);
++      var vo=new Uint32Array(mem,p.vo,nv+1),vi=new Uint32Array(mem,p.vi,nvf),z=0;
++      for(i=0;i<nv;i++){vv[i*3]=top.v[i][0];vv[i*3+1]=top.v[i][1];vv[i*3+2]=top.v[i][2]}
++      for(i=0;i<nt;i++){cc[i*3]=top.cent[i][0];cc[i*3+1]=top.cent[i][1];cc[i*3+2]=top.cent[i][2]}
++      z=0;fo[0]=0;for(i=0;i<nt;i++){for(j=0;j<top.f[i].length;j++)fi[z++]=top.f[i][j];fo[i+1]=z}
++      z=0;vo[0]=0;for(i=0;i<nv;i++){for(j=0;j<top.vf[i].length;j++)vi[z++]=top.vf[i][j];vo[i+1]=z}
++      var ptr=api.hp_surf_cache_new(p.v,p.c,p.fo,p.fi,p.vo,p.vi,nv,nt,nf,nvf);p={};
++      if(!ptr)throw new Error('hp_surf_cache_new returned null');window.__hpSurfTopology={v:top.v,cent:top.cent,f:top.f,vf:top.vf,ptr:ptr};
++      return ptr;
++    }catch(e){
++      Object.keys(p).forEach(function(k){if(p[k]){try{if(k==='v'||k==='c')api.hp_free_f64(p[k],k==='v'?nv*3:nt*3);else if(k==='fo')api.hp_free_u32(p[k],nt+1);else if(k==='fi')api.hp_free_u32(p[k],nf);else if(k==='vo')api.hp_free_u32(p[k],nv+1);else if(k==='vi')api.hp_free_u32(p[k],nvf)}catch(_){console.warn('[hp L3516]',_)}}});
++      window.__hpRustStatus='하천 지형 캐시 실패: '+String(e);return 0;
++    }
++  }
++  function hpRiverSurfBatch(top,RT,CSarr,points,tiles){
++    var api=window.__hpRust,cache=hpRiverSurfCache(top);
++    if(!cache)return null;
++    var nq=tiles.length,p={};
++    try{
++      p.points=api.hp_alloc_f64(points.length);p.tiles=api.hp_alloc_u32(nq);
++      p.rt=api.hp_alloc_f32(RT.length);p.cs=api.hp_alloc_f32(CSarr.length);p.out=api.hp_alloc_f64(nq);
++      var mem=api.memory.buffer;
++      new Float64Array(mem,p.points,points.length).set(points);
++      new Uint32Array(mem,p.tiles,nq).set(tiles);
++      new Float32Array(mem,p.rt,RT.length).set(RT);
++      new Float32Array(mem,p.cs,CSarr.length).set(CSarr);
++      var t0=performance.now();
++      api.hp_surf_eval(cache,p.points,p.tiles,p.rt,p.cs,nq,p.out);
++      mem=api.memory.buffer;
++      var out=new Float64Array(mem,p.out,nq).slice();
++      recordRustMetric('하천 표면 교차',performance.now()-t0,true);
++      return out;
++    }catch(e){window.__hpRustStatus='하천 표면 커널 실패: '+String(e);return null}
++    finally{
++      if(p.points)api.hp_free_f64(p.points,points.length);
++      if(p.tiles)api.hp_free_u32(p.tiles,nq);
++      if(p.rt)api.hp_free_f32(p.rt,RT.length);
++      if(p.cs)api.hp_free_f32(p.cs,CSarr.length);
++      if(p.out)api.hp_free_f64(p.out,nq);
++    }
++  }
++  function riverRibbonRust(cfg,T,cent,top){
++    var chains=T.rch.filter(function(c){return c.p.length>=2}),nc=chains.length,i;
++    if(!nc)return {pos:new Float32Array(0),t:new Float32Array(0),s:new Float32Array(0)};
++    var start=[0],ids=[],acc=[],seas=[],q=0,segs=0,n=cent.length,c3=new Float64Array(3*n);
++    chains.forEach(function(c){for(var j=0;j<c.p.length;j++){ids.push(c.p[j]);acc.push(c.a[j])}start.push(ids.length);seas.push(c.sea?1:0);var m=(c.p.length-1)*6+1;q+=m;segs+=m-1});
++    for(i=0;i<n;i++)c3.set(cent[i],3*i);
++    var len=nc+1+9*q,B=rustF64('hp_ribbon_build',[c3,riverJunctions(T,n),start,ids,acc,seas,cfg.C.slice(1791,1797).concat(cfg.C.slice(1833,1869))],len,function(fn,p,o){fn.apply(null,p.concat([cfg.level,T.T,cfg.seed>>>0,n,nc,ids.length,q,o]))});
++    var ends=B.subarray(0,nc+1),times=B.subarray(nc+1,nc+1+q),tiles=Uint32Array.from(B.subarray(nc+1+q,nc+1+3*q)),bank=B.subarray(nc+1+3*q),radii;
++    if(top.relief){
++      var CSarr=new Float32Array(top.f.length);for(i=0;i<top.f.length;i++)CSarr[i]=top.CS(i);
++      radii=hpRiverSurfBatch(top,top.RT,CSarr,bank,tiles);
++      if(!radii)return null;
++    }else{radii=new Float64Array(q*2);radii.fill( cfg.C[1869])}
++    var M=rustF64('hp_ribbon_mesh',[ends,times,bank,radii],30*segs,function(fn,p,o){fn.apply(null,p.concat([cfg.C[1834],nc,q,segs,o]))});
++    return {pos:Float32Array.from(M.subarray(0,18*segs)),t:Float32Array.from(M.subarray(18*segs,24*segs)),s:Float32Array.from(M.subarray(24*segs))}
++  }
++  function riverRibbon(cfg,T,cent,top){
++    if(!window.__HP_DISABLE_RIBBON_RUST&&window.__hpRust&&top){
++      var startRibbon=performance.now();
++      try{var out=riverRibbonRust(cfg,T,cent,top);if(out){recordRustMetric('하천 리본',performance.now()-startRibbon);return out}}
++      catch(e){window.__hpRustStatus='하천 리본 커널 실패: '+String(e)}
++    }
++    throw new Error('riverRibbon: Rust 커널 결과 없음')
++  }
++
++  // ---------- GAME DATA LAYER: reads a finished World, never writes to it, never used by the generator ----------
++  class WaterAccess{
++    constructor(world){this.w=world}
++    floodRisk(i){return this.w.fp[i]}   // floodplain: low flat land beside a big, slow river
++    access(i){return this.w.gw[i]}      // damp ground around rivers and lakes, 0..1
++  }
++  function readRiver(T,i){var r=rustF64('hp_river_at',[],5,function(f,p,o){f(i,o)}),wa=new WaterAccess(T);
++      return {onRiver:!!r[0],distance:r[1],order:r[2],flow:r[3],basin:r[4],floodRisk:wa.floodRisk(i),access:wa.access(i)}}
++  function riverText(T,i,r){var o=[];
++      if(r.onRiver)o.push('강 '+r.order+'차 · 유량 '+(r.flow*100).toFixed(1)+'% · 수계 #'+(r.basin+1));
++      else if(r.distance<255)o.push('강까지 '+r.distance+'칸');
++      if(r.floodRisk> __C[1870])o.push('범람 위험 '+Math.round(r.floodRisk*100)+'%');
++      if(T.kind[i]>1)o.push('수자원 접근 '+Math.round(r.access*100)+'%');
++      return o.join(' · ')}
++
++
++  // ---------- wind view ----------
++
++  // flow texture (line integral convolution on the tile graph): tile noise averaged along each streamline
++  function flowTex(T,key){var c=T['_lic_'+key];if(c)return c;var W=T[key],P=T.vp,nb=T.bnb,n=P.length,p3=new Float64Array(3*n),w3=new Float64Array(3*n),off=[0],adj=[],i;
++    for(i=0;i<n;i++){p3.set(P[i],3*i);if(W[i])w3.set([W[i][0],W[i][1],W[i][2]],3*i);adj.push.apply(adj,nb[i]);off.push(adj.length)}
++    var r=rustF64('hp_flow_tex',[p3,w3,off,adj],2*n+1,function(fn,p,o){fn.apply(null,p.concat([adj.length,n,o]))});
++    return T['_lic_'+key]={tex:Float32Array.from(r.subarray(0,n)),m:Float32Array.from(r.subarray(n,2*n)),top:r[2*n]}}
++
++  function windBase(T,i){if(!T.wd||!T.vp)return hex(0x24506b);return flowTile(T,i,true)}
++  // streamlines through the wind field; spaced out with a coarse occupancy grid so lines do not pile up. Thin tail -> thick head with an arrow tip; colour = speed.
++
++
++
++  // ---------- river channels: the river is not drawn over the tiles; the tiles next to it are cut back so the channel fits exactly ----------
++
++  // move every corner of a tile inwards so that edge k is pulled back by D[k] (edges without river stay where they are)
++
++  var GCH=null,BASE_TOPO_CACHE=null,bq=0,selI=-1,busyE=document.getElementById('busy');
++  function build(){if(bq)return;bq=1;busyE.classList.add('on');requestAnimationFrame(function(){bq=0;selI=-1;markPending(false);var tb=performance.now();window.__hpRustMetrics={calls:{},ms:{},totalMs:0};calcBadge(null,0);try{buildNow()}catch(e){showDiagnostic('buildNow / '+(window.__hpPhase||'unknown phase'),e)}finally{window.__hpPhase='(idle)';busyE.classList.remove('on');wake=performance.now();calcBadge(null,Math.max(1,wake-tb))}})}
++  function clearSel(){selI=-1;document.getElementById('sel').innerHTML='';dropSel()}
++  // ---------- 생성 지휘: 세계 만들기 → 지형 → 화면에 올리기 ----------
++  function world(cfg){
++    // Plate morphology is a global, low-frequency structure. Build it on the same
++    // half-resolution source used by the coarse terrain field, capped at the old
++    // 64 grid so high-output maps do not become more expensive than v0.1.7.
++    var plateF=Math.min(64,terrainCoarseLevel(cfg));
++    var wk=cfg.seed+'|'+gkey(cfg)+'|plate-grid-'+plateF+'|leaf-merge-plate-velocity-continental-crust-v68-normal-alpha65-bio-sea-muted';if(PlateStageCache.key===wk){refreshFieldLattice(cfg,PlateStageCache);return PlateStageCache;}
++    var top=WORLD_TOPO&&WORLD_TOPO.F===plateF?WORLD_TOPO:(WORLD_TOPO=(function(F){return {F:F,g:ico2(F)}})(plateF)),g0=top.g,rp=g0.v,m=rp.length,i,q;
++    // 인접 그래프·판·지각·응력·격자는 Rust hp_generate_plates 가 한 번에 생성
++    var mtm=CM_T[cfg.CRUST_MODE]?cfg.CRUST_MODE:1,mtp=Object.assign({},CM_T[mtm]);for(var mtk in mtp){var mdk='m'+mtm+'_'+mtk;if(mdk in cfg.DV)mtp[mtk]=cfg.DV[mdk]}
++    var P=[cfg.seed,cfg.G.np,cfg.CRUST_MODE,cfg.DV.plateWob,CM_T[cfg.CRUST_MODE].share,cfg.CRUST_CELLS,cfg.CRUST_CORES,cfg.CRUST_SHAPE].concat(['coreMul','pure','plateW','alpha','jit','seamPen','seamR','terrPen','terrR','actB','edgeW','noise'].map(function(k){return mtp[k]}));
++    // 판 계산에 들어가는 값이 지난번과 같으면(기온·강수·바다 비율 등만 변경) Rust 의 판 버퍼를 그대로 씀. 난수 상태는 계산 직후 값으로 맞춤
++    var pkey=JSON.stringify([cfg.seed,plateF,P,cfg.CHG]),pa;
++    if(PLATES&&PLATES.key===pkey){pa=PLATES.pa;window.__hpRust.hp_rng_swap(PLATES.rng)}
++    else{
++    PLATES=null;
++    window.__hpRust.hp_rng_swap((cfg.seed+1)>>>0);
++    var gr=rustF64('hp_world_plates',[cfg.C,P,[cfg.C[1414],cfg.C[1415],cfg.C[1416]]],2,function(f,p,o){f(plateF,p[0],cfg.C.length,p[1],p[2],o)}),len=gr[0];
++    var api=window.__hpRust,B=new Float64Array(api.memory.buffer,api.hp_plates_ptr(),len).slice(),NP=B[0],has=!!B[1],at=3;
++    // 타일별 판 데이터는 Rust 버퍼에만 둔다. JS 는 화면·정보창이 읽는 판 목록(수십 개)만 만든다
++    pa=[];at=3+23*m;
++    for(q=0;q<NP;q++){var w=[B[at],B[at+1],B[at+2]],sp=B[at+3],o={w:w,s:sp,c:!!B[at+4],t:B[at+5],omega:[w[0]*sp,w[1]*sp,w[2]*sp],area:B[at+6],adjacent:[]},k=B[at+7];at+=8;
++      for(i=0;i<k;i++)o.adjacent.push(B[at++]);pa.push(o)}
++    var after=api.hp_rng_swap(0);api.hp_rng_swap(after);PLATES={key:pkey,pa:pa,rng:after};
++    }
++    PlateStageCache={seed:cfg.seed,key:wk,pa:pa,rp:rp,m:m};
++    // The coarse lattice is shared by hypsometry calibration and fine terrain generation.
++    // This replaces a second 12,000-point field() sweep with one reusable low-resolution field.
++    refreshFieldLattice(cfg,PlateStageCache);
++    return PlateStageCache;
++  }
++  function terrain(cfg,v,f,cent,vf){
++    var W=world(cfg),n=v.length,K=f.length,i;
++    var sea=W.sea;
++    RF.W=null;
++    var nb;
++    // WorldConfig.oldClimate(주소의 oldclim) 이면 침식용 1차 기후를 기존 방식으로 (비교용)
++    window.__hpRust.hp_set_old_climate(cfg.oldClimate?1:0);
++    // 지형 → 침식 → 기후·타일 → 강: 순서와 중간 배열은 Rust hp_world_run 이 맡는다. 여기서는 설정값을 한 번 넘기고 결과만 받는다
++    var pl,stv,CI,CS,VT,VS,CK,CR,AC,obt,lcnt,SEA=1.5e300,CUT=2.5e300,RUNMM=3.5e300,LCNT=4.5e300;
++    var HN=[cfg.DV.tHill,cfg.DV.tMt,cfg.DV.tPeak],dl,wd,cur,cuv,prn,huC,rcC,sstC,rrC,rainMM,RT={},q0,ht2,kind,T0,stems,lk,riv=[],tr,wv,rvw,prA;
++    (function(){
++      var L=W.coarse,q,sut=cfg.DV.sutN>0&&cfg.DV.sutH>0;
++      var api=window.__hpRust,out;
++      // 설정값 원본만 넘기면 격자 저장부터 지형 생성까지 Rust hp_run_terrain 이 맡는다
++      var dv=DVS.map(function(x){return cfg.DV[x[1]]}),env=[cfg.level,cfg.seed,sea,cfg.G.sea,W.coarse.F,W.lo,W.hi,cfg.G.tmp,cfg.G.wet,cfg.erode?1:0,cfg.G.mt,SUBS_MODE,cfg.G.eqh,OKLAT,W.m,W.pa.length,Math.pow(cfg.G.mt,cfg.C[1647]),n,K];
++      out=rustF64('hp_run_terrain',[dv,env],4,function(fn,p,o){fn(p[0],dv.length,p[1],o)});
++      nb=window.__hpOwnLists(new Uint32Array(api.memory.buffer,api.hp_store_ptr(7),api.hp_store_len(7)),new Uint32Array(api.memory.buffer,api.hp_store_ptr(8),api.hp_store_len(8)));
++      sea=out[2];lcnt=out[3];
++      // 결과는 Rust World 저장소가 보관. 여기서는 렌더링에 쓸 배열만 읽어 옴
++      var IDS="pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order".split(' ');
++      var AT={};IDS.forEach(function(k,i){AT[k]=i});
++      function get(k){var i=AT[k];var T=[Uint8Array,Int32Array,Float32Array,Float64Array][api.hp_world_kind(i)];return new T(api.memory.buffer,api.hp_world_col(i),api.hp_world_len(i)).slice()}
++      function typed(T,k){var a=get(k);return a instanceof T?a:T.from(a)}
++      var jlen=new Float64Array(api.memory.buffer,api.hp_river_stage_ptr(),1)[0],glen=new Float64Array(api.memory.buffer,api.hp_river_stage_ptr(),4)[1];
++      wd=window.__hpOwn3(typed(Float64Array,"wd"),n);cuv=window.__hpOwn3(typed(Float64Array,"cuv"),n);
++      T0=get("T0")[0];
++      // 화면이 그리는 강 줄기만 받는다. 타일별 강 정보는 Rust hp_river_at 으로 조회
++      stems=window.__hpRecords(JSON.parse(new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.hp_rg_json(),jlen).slice())).stems);
++      api.hp_rg_split(n,K,glen);
++    })();
++    PlateStageCache.sea=sea;PlateStageCache.sr=sea;
++    var depthK=11000/Math.max( cfg.C[1643],sea);var t1=sea+HN[0]*(1-sea),t2=sea+HN[1]*(1-sea),t3=sea+HN[2]*(1-sea);
++    // 범람원 계산과 타일 배열 형 변환·묶기는 Rust hp_tile_pack. 묶음을 타일 보관소로 한 번 복사하고 뷰만 만든다
++    var fpl;
++    (function(){var api=window.__hpRust,tm=window.__hpTileMod||(window.__hpTileMod=new WebAssembly.Module(Uint8Array.from(atob(window.__HP_WASM_B64.tile),function(c){return c.charCodeAt(0)}))),x=new WebAssembly.Instance(tm,{}).exports;
++      var size=api.hp_tile_pack(n,K,cfg.level),at=x.tile_alloc(size);
++      new Uint8Array(x.memory.buffer,at,size).set(new Uint8Array(api.memory.buffer,api.hp_tile_pack_ptr(),size));
++      var NAMES="obt dl VT VS CK CR CI CS AC cur prn lk stv ht2 pl rvw fpl wv rrC rainMM q0 sstC huC rcC kind huS".split(" "),tb=new Uint32Array(api.memory.buffer,api.hp_tile_pack_table(),3*NAMES.length),A={};
++      NAMES.forEach(function(k,i){var T=[Uint8Array,Int32Array,Float32Array][tb[3*i+2]];A[k]=new T(x.memory.buffer,at+tb[3*i],tb[3*i+1])});
++      obt=A.obt;dl=A.dl;VT=A.VT;VS=A.VS;CK=A.CK;CR=A.CR;CI=A.CI;CS=A.CS;AC=A.AC;cur=A.cur;prn=A.prn;lk=A.lk;stv=A.stv;ht2=A.ht2;pl=A.pl;rvw=A.rvw;fpl=A.fpl;wv=A.wv;rrC=A.rrC;rainMM=A.rainMM;q0=A.q0;sstC=A.sstC;huC=A.huC;rcC=A.rcC;kind=A.kind;RT.huS=A.huS;})();
++     window.__hpStat={ht:ht2,st:stv,sea:sea,nb:nb,ob:obt};
++     var result={ob:obt,nbr:nb,dl:dl,vo:VT,vs:VS,ck:CK,cr:CR,cc:CI,cs:CS,ac:AC,cu:cur,cuv:cuv,wd:wd,pr:prn,lk:lk,t:[t1,t2,t3],st:stv,ht:ht2,pl:pl,rw:rvw,rch:stems,fp:fpl,gw:wv,rr:rrC,rm:rainMM,q0:q0,rmK:cfg.G.wet+'|'+v.length,huS:RT.huS,sst:sstC,   // final ocean solve already used the final land/sea mask; no mismatch cleanup is needed
++      hu:huC,rc:rcC,T:T0,kind:kind,};
++     // 한 칸씩만 읽는 배열은 복사하지 않고 Rust World 저장소를 바로 읽음
++     (function(M){var x=window.__hpRust,I="pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order".split(" ");Object.keys(M).forEach(function(k){var n=I.indexOf(M[k]);Object.defineProperty(result,k,{enumerable:true,configurable:true,get:function(){var T=[Uint8Array,Int32Array,Float32Array,Float64Array][x.hp_world_kind(n)];return Float64Array.from(new T(x.memory.buffer,x.hp_world_col(n),x.hp_world_len(n)))}})})})({tr:"tr"});
++    result.world={id:++WORLD_SEQ,sea:sea,depthK:depthK,plates:W.pa};
++    if(cfg.fingerprint)result.fpText=fingerprint(cfg,result);return result;
++  }
++  // 색 선택과 꼭짓점 색 채우기는 Rust hp_vert_colors. 아직 옮기지 않은 화면만 colOf 색을 넘긴다
++  function fillColors(cfg,col,T,v,vf,ringStart,vs){
++    var k=vs.view,n=v.length,mode=k==='belt'?1:k==='crust'?2:k==='plate'?3:k==='plateType'?4:0,I=new Float64Array(7*n),rgb=new Float64Array(3*n),i;
++    // 기본 지형 화면은 Rust 가 만든 타일 색 배열을 통째로 넘긴다 (타일마다 colOf 를 부르지 않음)
++    var plain=k==='terr';
++    if(plain){tileCol(cfg,T,0);rgb.set(T.tcol.subarray?T.tcol.subarray(0,3*n):T.tcol.slice(0,3*n))}
++    for(i=0;i<n;i++){I.set([T.pl[i],T.ob?T.ob[i]:0,T.kind[i],T.cs?T.cs[i]:0,T.cc?T.cc[i]:-1,mode===4&&T.world.plates[T.pl[i]].c?1:0,vf[i].length===5?1:0],7*i);
++      if(!plain&&!mode&&!(vs.showPent&&vf[i].length===5))rgb.set(colOf(cfg,vs,T,i,v[i],vf[i]),3*i)}
++    col.set(rustF64('hp_vert_colors',[I,rgb,ringStart],3*(n+ringStart[n]),function(f,p,o){f(p[0],p[1],p[2],n,mode,vs.showPent? cfg.C[13]:0,o)}));
++  }
++  // 메시 위치·인덱스·선·법선은 Rust hp_mesh_buffers 한 번으로 만들고, 여기서는 완성된 배열을 복사만 한다
++  function meshBuffers(cfg,T,f,n,rlx){
++    var x=window.__hpRust,m=f.length,i,pf=x.hp_alloc_u32(3*m),pw=x.hp_alloc_u8(n),pq=x.hp_alloc_f64(6);
++    var F=new Uint32Array(x.memory.buffer,pf,3*m),W=new Uint8Array(x.memory.buffer,pw,n);
++    for(i=0;i<m;i++)F.set(f[i],3*i);for(i=0;i<n;i++)W[i]=T.kind[i]<2||T.lk[i]?1:0;new Float64Array(x.memory.buffer,pq,6).set(cfg.C.slice(1917,1923));
++    x.hp_mesh_buffers(n,m,rlx?1:0,T.world.sea,cfg.seed>>>0,T.cc?1:0,pf,pw,pq);
++    x.hp_free_u32(pf,3*m);x.hp_free_u8(pw,n);x.hp_free_f64(pq,6);
++    var K=[Uint32Array,Float32Array,Float32Array,Float32Array,Uint32Array,Float32Array,Float32Array,Uint32Array,Uint32Array,Uint32Array,Uint32Array,Uint32Array,Float32Array];
++    return K.map(function(C,j){return new C(x.memory.buffer,x.hp_mesh_buf(j),x.hp_mesh_len(j)).slice()})}
++  // 이전 장면 해제. 생성 전에 불러 메모리를 먼저 돌려준다
++  function releaseScene(){
++    // Remove objects through Three.js APIs so parent links and GPU resources are released correctly.
++    // 새 generationVersion: 렌더러가 읽는 이전 월드의 참조를 먼저 끊음
++    window.__hpGen=(window.__hpGen||0)+1;window.__rsGeo=window.__rsL=window.__rsR=window.__rsA=null;
++    dropSel(); // 선택 표시는 Group 이라 아래 루프가 자식 geometry 를 해제하지 못함
++    fadeToken++;while(globe.children.length){var o=globe.children[globe.children.length-1];globe.remove(o);if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(function(m){m.dispose()});else o.material.dispose()}}
++    hl=null;LAST=null;SCR=null;GL=BL=CBL=RM=AM=null;document.getElementById('sel').innerHTML='';
++  }
++  // WorldConfig 에서 파생하는 캐시 키
++  function worldKeys(cfg){return {key:cfg.level+'|'+cfg.seed+'|'+cfg.erode+'|'+cfg.jit+'|'+gkey(cfg),topoKey:cfg.level+'|'+cfg.jit+'|'+(cfg.jit?cfg.seed:0)}}
++  // 생성: 화면 객체와 DOM 을 건드리지 않고 월드 데이터만 만든다. 설정은 인자 cfg(WorldConfig)에서만 읽음
++  function generateWorld(cfg){
++    window.__hpSyncC(cfg.C); // Rust 상수도 이 월드의 설정값으로 맞춤
++    window.__hpPhase='icosphere topology';var keys=worldKeys(cfg),gk=keys.topoKey,GH=GCH&&GCH.k===gk?GCH:null;
++    if(!GH)GCH=null;
++    // The index topology is independent of seed and jitter. Keep the expensive
++    // icosphere face table, polar-safe base vertices and vertex-to-face incidence
++    // separate from the seed-specific jittered positions and tile centroids.
++    var BT=BASE_TOPO_CACHE&&BASE_TOPO_CACHE.level===cfg.level?BASE_TOPO_CACHE:null;
++    // 극 보정·흔들기·타일 중심은 Rust hp_grid_prep 이 계산. JS 는 결과를 읽기만 한다
++    var G0=GH||(function(){var x=window.__hpRust;x.hp_grid_prep(cfg.level,cfg.jit?1:0,cfg.seed);
++      function buf(i){return new Float64Array(x.memory.buffer,x.hp_grid_ptr(i),x.hp_grid_len(i))}
++      function pts(i){var a=buf(i),o=new Array(a.length/3),k;for(k=0;k<o.length;k++)o[k]=[a[3*k],a[3*k+1],a[3*k+2]];return o}
++      function own(i){var a=buf(i);return window.__hpOwn3(a,a.length/3)}
++      var f=BT&&BT.f;
++      if(!f){var Q=new Uint32Array(x.memory.buffer,x.hp_grid_faces(),x.hp_grid_len(2));f=new Array(Q.length/3);for(var q=0;q<f.length;q++)f[q]=[Q[3*q],Q[3*q+1],Q[3*q+2]]}
++      var v0=own(0),cent=pts(2),vf=BT&&BT.vf;
++      if(!vf){var n=v0.length,V=new Uint32Array(x.memory.buffer,x.hp_grid_vf(),n+1+3*f.length),i,j,r;vf=new Array(n);
++        for(i=0;i<n;i++){r=vf[i]=[];for(j=V[i];j<V[i+1];j++)r.push(V[n+1+j])}}
++      return {k:gk,f:f,v0:v0,v:cfg.jit?pts(1):v0,cent:cent,cent0:cfg.jit?pts(3):cent,vf:vf}})();
++    var f=G0.f,v0=G0.v0,v=G0.v,cent=G0.cent;
++    if(!BT)BASE_TOPO_CACHE=BT={level:cfg.level,f:f,vf:G0.vf};
++    var vf=G0.vf;if(!BT.vf)BT.vf=vf;
++    if(!GH){cent.forEach(function(c,k){c.id=k});
++    GCH=G0}
++    window.__hpPhase='terrain simulation';
++    // Each tile is a fan: one centre plus its unique ring vertices, shared only within that tile.
++    // This avoids repeating centre/ring positions for every triangle as the old non-indexed mesh did.
++    var ck=keys.key,T;
++    if(PC&&PC.k!==gk)PC=null;
++    if(CK===ck&&CT)T=CT;else{CT=null;CK=ck;T=CT=terrain(cfg,v0,f,G0.cent0,vf)}
++      T.vp=v=window.__hpPts(v);
++    T.vv=v;if(T.bioK!==cfg.G.tmp+'|'+cfg.G.wet){T.bio=window.__hpOwn(bioMap(cfg,T,v,f,vf));T.bioK=cfg.G.tmp+'|'+cfg.G.wet}
++    // WorldRecord: 식별자·생성 설정·스냅샷(T, sea 는 T.world.sea)·기하
++    return {worldId:T.world.id,config:cfg,f:f,vf:vf,v:v,cent:cent,T:T,topoKey:gk};
++  }
++  // 메시 데이터(planet 쪽): 색·텍스처 가중치·강 리본·흐름 화살표를 배열로 만든다. THREE 와 DOM 을 쓰지 않음
++  // 화면 상태는 인자 vs(ViewState)로만 받는다
++  function buildMeshData(cfg,W,vs){
++    var f=W.f,vf=W.vf,v=W.v,cent=W.cent,T=W.T;
++    window.__hpPhase='mesh buffers';
++    // Smoothing is only used by raised terrain. Flat/vector views need neither copies nor neighbour passes.
++    var M=meshBuffers(cfg,T,f,v.length,vs.relief),ringStart=new Uint32Array(v.length+1),tp=[],pents=0;
++    ringStart.set(M[0]);var RT=vs.relief?M[2]:null,CSc=M[3],order=M[4];
++    function CS(c){return CSc[c]}
++    var carve=!!(vs.river&&T.rch&&T.rch.length),top={v:v,cent:cent,f:f,vf:vf,RT:RT,CS:CS,relief:vs.relief};
++    // M[5..11]: 위치, 선용 중심점, 삼각형·격자·국경·지각 인덱스. M[8]: 선 인덱스 수
++    var pos=M[5],centPos=M[6],idx=M[7],li=M[8][0],bi=M[8][1],cbi=M[8][2],col=new Uint8Array(pos.length),TXK=new Uint8Array(v.length);
++    v.forEach(function(p,i){if(vf[i].length===5)pents++;var cs=tp[i]=[];for(var k=ringStart[i];k<ringStart[i+1];k++)cs.push(cent[order[k]])});
++    fillColors(cfg,col,T,v,vf,ringStart,vs);
++    window.__hpPhase='river and line buffers';
++    TXK.set(txClsAll(cfg,T,v.length));
++    if(txOn(vs)||smoothView(vs))smoothRing(cfg,col,v.length,ringStart,tp,f,T,txOn(vs));
++    var weights=txWeights(col.length/3,v.length,TXK,ringStart,order,f);
++    var arrows=vs.flow&&vs.river?riverTris(cfg,T,cent,top).arr:[];
++    var river=carve?riverRibbon(cfg,T,cent,top):{pos:new Float32Array(0),t:new Float32Array(0),s:null};
++    // 바이옴 화면의 강: 타일 모서리를 따르는 직선
++    var lines=null;if(carve){var bri=[];T.rch.forEach(function(c){for(var j=0;j<c.p.length-1;j++)bri.push(c.p[j],c.p[j+1])});lines=new Uint32Array(bri)}
++    // buffers = MeshBuffers 계약(순수 데이터). retained 는 타일 선택·재색칠용으로 계산 쪽에 남는 값
++    return {buffers:{positions:pos,normals:vs.relief?M[12]:null,indices:idx,colors:col,weights:weights,centers:centPos,
++      gridIndex:M[9].slice(0,li),borderIndex:M[10].slice(0,bi),crustIndex:M[11].slice(0,cbi),
++      river:{pos:river.pos,t:river.t,s:river.s||new Float32Array(river.t.length)},riverLines:lines,arrows:arrows.length?new Float32Array(arrows):null,
++      carve:carve,pents:pents,ringStart:ringStart},
++      retained:{CS:vs.relief?CS:null,RT:RT,tp:tp}}
++  }
++  // 생성: WorldConfig 로 월드를 만들고 화면에 필요한 데이터를 계산한다. 화면 객체·DOM 은 건드리지 않음
++  // vs 는 메시·색 계산에 필요한 ViewState
++  function generate(cfg,vs){
++    var g=planetService.generate(cfg),m=planetService.getMesh(g.worldId,vs);
++    return {snapshot:planetService.getWorldSnapshot(g.worldId),mesh:m.buffers,layer:m.layer,fingerprint:g.fingerprint};
++  }
++  // 표시: WorldSnapshot, MeshBuffers, LayerData, ViewState 만으로 THREE 객체·라벨·정보 패널을 만든다
++  function present(S,M,L,vs){
++    var carve=M.carve,view=vs.view,level=S.world.level,alpha=S.screen.lineAlpha;
++    buildSeaLabels(S,vs);
++    var geo=new THREE.BufferGeometry();
++    geo.setIndex(new THREE.BufferAttribute(M.indices,1));
++    geo.setAttribute('position',new THREE.BufferAttribute(M.positions,3));
++    if(!vs.relief)geo.setAttribute('normal',geo.attributes.position);
++    if(vs.relief)geo.setAttribute('normal',new THREE.BufferAttribute(M.normals,3));
++    geo.setAttribute('color',new THREE.BufferAttribute(L.colors,3,true));
++    geo.setAttribute('aWa',new THREE.BufferAttribute(M.weights[0],4,true));geo.setAttribute('aWb',new THREE.BufferAttribute(M.weights[1],4,true));geo.setAttribute('aWl',new THREE.BufferAttribute(M.weights[2],1,true));
++    // __rsGeo 는 복사본이 아니라 geo 의 배열 그 자체 (소유자: geo, 읽는 쪽: render.js)
++    window.__rsGeo={p:geo.attributes.position.array,c:geo.attributes.color.array,n:geo.attributes.normal.array,i:geo.index.array};var gm=new THREE.Mesh(geo,txMat(vs,level,S.screen.txDiv));gm.frustumCulled=false;globe.add(gm);window.__rsGeo.m=gm;
++    // GL and BL share centAttr, whose array is freed after the first upload. Frustum culling would read it again
++    // (computeBoundingSphere) and throw on the first frame, so both line meshes skip culling; they cover the whole globe anyway.
++    var centAttr=new THREE.BufferAttribute(M.centers,3);centAttr.onUpload(function(){this.array=null});
++    var lg=new THREE.BufferGeometry();lg.setAttribute('position',centAttr);lg.setIndex(new THREE.BufferAttribute(M.gridIndex,1));lg.index.onUpload(function(){this.array=null});
++    GL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:level>=48?alpha[0]:level>=32?alpha[1]:level>=16?alpha[2]:alpha[3]}));GL.visible=vs.showGrid;GL.frustumCulled=false;globe.add(GL);
++    hasVec=view==='wind'||view==='cur';
++    SCR={worldId:S.world.id,carve:carve};
++    var bg=new THREE.BufferGeometry();bg.setAttribute('position',centAttr);bg.setIndex(new THREE.BufferAttribute(M.borderIndex,1));bg.index.onUpload(function(){this.array=null});
++    BL=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:(view==='plate'||view==='crust')?alpha[4]:alpha[5]}));BL.visible=vs.showBord||view==='crust';BL.frustumCulled=false;globe.add(BL);
++    var cg2=new THREE.BufferGeometry();cg2.setAttribute('position',centAttr);cg2.setIndex(new THREE.BufferAttribute(M.crustIndex,1));cg2.index.onUpload(function(){this.array=null});
++    CBL=new THREE.LineSegments(cg2,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:alpha[6]}));CBL.visible=view==='crust';CBL.frustumCulled=false;globe.add(CBL);
++    var cpos=M.river.pos,ct=M.river.t,cSd=M.river.s;
++    var rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(cpos,3));
++    rg.setAttribute('aT',new THREE.BufferAttribute(ct,1));rg.setAttribute('aS',new THREE.BufferAttribute(cSd,1));rg.attributes.position.onUpload(function(){this.array=null});rg.attributes.aT.onUpload(function(){this.array=null});var rm=new THREE.Mesh(rg,riverMat(S.screen.riverHead));
++    rm.userData.rs={p:cpos,t:ct,s:cSd};window.__rsR=rm;RM=rm;rm.visible=carve&&view!=='bio';globe.add(rm);
++    window.__rsL=[GL,BL,CBL];[lg,bg,cg2].forEach(function(g,k){window.__rsL[k].userData.rs={p:centAttr.array,i:g.index.array}});
++    // biome view: rivers as plain straight blue lines along the tile edges (no meander ribbon)
++    BRL=null;if(carve){
++      var brg=new THREE.BufferGeometry();brg.setAttribute('position',centAttr);brg.setIndex(new THREE.BufferAttribute(M.riverLines,1));
++      BRL=new THREE.LineSegments(brg,new THREE.LineBasicMaterial({color:0x1565ff}));BRL.userData.rs={p:centAttr.array,i:brg.index.array};window.__rsL[3]=BRL;BRL.visible=view==='bio';BRL.frustumCulled=false;globe.add(BRL)}
++    AM=null;window.__rsA=null;if(M.arrows){var ag=new THREE.BufferGeometry();ag.setAttribute('position',new THREE.BufferAttribute(M.arrows,3));ag.attributes.position.onUpload(function(){this.array=null});window.__rsA=null;var ap=ag.attributes.position.array;AM=new THREE.Mesh(ag,new THREE.MeshBasicMaterial({color:0xfff1a8,side:THREE.DoubleSide}));AM.visible=vs.flow&&vs.river;AM.userData.rs={p:ap};window.__rsA=AM;globe.add(AM)}
++    setInfo(vs,L.info,S.world);glLost=false;window.__hpPhase='ready';
++  }
++  function buildNow(){
++    window.__hpPhase='release previous scene';var fade=animating;animating=false;skipFn=null;animTok++;stage.classList.remove('gen');WC=makeWorldConfig();
++    try{history.replaceState(null,'','#'+hashStr())}catch(e){}
++    releaseScene();
++    var vs=makeViewState(),g=generate(WC,vs);
++    if(g.fingerprint)showFingerprint(g.fingerprint);
++    present(g.snapshot,g.mesh,g.layer,vs);
++    // 지도와 물감 지구본은 화면 크기에 맞춰 그때 조회하므로 present 밖에서 갱신
++    paintLater();drawMap();
++    if(fade)fadeIn();
++  }
++
++
++
++
++  // ---------- generation animation: the planet is shown while it is being made ----------
++  var SCR=null; // present() 가 만드는 화면 상태 {worldId, carve, 범례 HTML 캐시}
++  var animTok=0,PC=null,boost=0,introT=0,animating=false,skipFn=null,hasVec=false;
++  function crustCellColor(pid,id){return hslRgb((pid*.618+.05)%1,.62,.34+.26*(((id+1)*.7548776662)%1))}
++
++  // ---------- PlanetService: 화면 코드가 planet 데이터를 조회하는 창구 ----------
++  // 지금은 동기 호출. Worker 로 옮길 때는 서비스 구현만 바꾸는 것이 목표
++  class PlanetService{
++    constructor(wasmBridge){this.wasm=wasmBridge}
++    generate(cfg){return this.wasm.generate(cfg)}
++    getMesh(worldId,vs){return this.wasm.getMesh(worldId,vs)}
++    getTilePosition(worldId,tileId){return this.wasm.getTilePosition(worldId,tileId)}
++    getTileInfo(worldId,tileId){return this.wasm.getTileInfo(worldId,tileId)}
++    getLayer(worldId,vs){return this.wasm.getLayer(worldId,vs)}
++    getWorldSnapshot(worldId){return this.wasm.getWorldSnapshot(worldId)}
++    getBiomeStats(worldId){return this.wasm.getBiomeStats(worldId)}
++    getClimateReport(worldId){return this.wasm.getClimateReport(worldId)}
++    getLandStats(worldId){return this.wasm.getLandStats(worldId)}
++    getDensity(worldId,key,range){return this.wasm.getDensity(worldId,key,range)}
++    getMapTiles(worldId,vs){return this.wasm.getMapTiles(worldId,vs)}
++    getPlateCounts(worldId){return this.wasm.getPlateCounts(worldId)}
++    pickTile(worldId,origin,dir){return this.wasm.pickTile(worldId,origin,dir)}
++    getTileMesh(worldId,tileId,lift){return this.wasm.getTileMesh(worldId,tileId,lift)}
++    renderMap(worldId,opt){return this.wasm.renderMap(worldId,opt)}
++    getMapRivers(worldId,wScale,thin){return this.wasm.getMapRivers(worldId,wScale,thin)}
++    preparePick(worldId){return this.wasm.preparePick(worldId)}
++    getWorldId(){return this.wasm.getWorldId()}
++    getNeighbors(worldId,tileId){return this.wasm.getNeighbors(worldId,tileId)}
++    getRampColor(kind,value){return this.wasm.getRampColor(kind,value)}
++  }
++  // 상주 월드는 하나. 다른(이전) worldId 조회는 STALE_WORLD 로 거부
++  function activeWorld(worldId){if(!LAST||LAST.worldId!==worldId){var e=new Error('STALE_WORLD: '+worldId);e.code='STALE_WORLD';throw e}return LAST}
++  // 기존 WASM 조회를 모아 TileInfo(HTML 이 아닌 일반 값)로 돌려준다
++  var planetBridge={
++    // 새 월드를 만들어 활성 월드로 둔다
++    generate:function(cfg){var keys=worldKeys(cfg);
++      // Drop stale CPU-side terrain caches before allocating the next world.
++      if(CK!==keys.key){CT=null;CK=''}if(PC&&PC.k!==keys.topoKey)PC=null;
++      var W=generateWorld(cfg);
++      LAST={worldId:W.worldId,config:W.config,f:W.f,vf:W.vf,v:W.v,cent:W.cent,T:W.T,topoKey:W.topoKey};
++      return {worldId:W.worldId,fingerprint:W.T.fpText||''}},
++    // 활성 월드의 MeshBuffers 와 그 색(LayerData). 선택·재색칠에 쓰는 값은 여기(planet 쪽)에 남긴다
++    getMesh:function(worldId,vs){activeWorld(worldId);var D=buildMeshData(LAST.config,LAST,vs),M=D.buffers;
++      Object.assign(LAST,{ringStart:M.ringStart,tp:D.retained.tp,carve:M.carve,RT:D.retained.RT,CSf:D.retained.CS,nt:LAST.v.length,pe:M.pents,colorCache:null});
++      PC={k:LAST.topoKey,tp:LAST.tp};
++      return {buffers:M,layer:{view:vs.view,colors:M.colors,info:layerInfo(worldId,vs)}}},
++    getTilePosition:function(worldId,i){activeWorld(worldId);return LAST.v[i].slice()},
++    getPlateCounts:function(worldId){activeWorld(worldId);var pa=LAST.T.world.plates,land=pa.filter(function(p){return p.c}).length;return {land:land,ocean:pa.length-land}},
++    // 바이옴별 타일 수. 월드가 없으면 total 0
++    getBiomeStats:function(worldId){if(LAST||worldId)activeWorld(worldId);var b=LAST&&LAST.T&&LAST.T.bio,C=rustF64('hp_bio_count',[b||[]],BIO.length+1,function(f,p,q){f(p[0],b?b.length:0,BIO.length,q)});
++      return {counts:Array.from(C.subarray(0,BIO.length)),total:C[BIO.length]}},
++    getClimateReport:function(worldId){activeWorld(worldId);return report(LAST.T)},
++    getLandStats:function(worldId){if(LAST||worldId)activeWorld(worldId);return LAST&&LAST.T&&LAST.T.vv?landDist(LAST.T):null},
++    // 화면이 읽는 타일 값의 복사본. 월드마다 한 번 만들고 LAST 와 함께 버려짐. 정보창·지도 이름·지도 강이 쓰는 필드만 담음
++    getWorldSnapshot:function(worldId){activeWorld(worldId);if(LAST.snapshot)return LAST.snapshot;
++      var T=LAST.T,s={world:{id:T.world.id,sea:T.world.sea,depthK:T.world.depthK,level:LAST.config.level,seed:LAST.config.seed},pent:Uint8Array.from(LAST.vf,function(f){return f.length===5?1:0}),
++        plates:T.world.plates.map(function(p){return {c:!!p.c}}),
++        sinfo:(T.sinfo||[]).map(function(q){return {name:q.name,cls:q.cls,wshare:q.wshare,center:q.center,pos:LAST.v[q.center].slice()}}),
++        linfo:(T.linfo||[]).map(function(q){return {name:q.name,cls:q.cls,center:q.center,pos:LAST.v[q.center].slice()}}),
++        riverT:T.T,rivers:(T.rch||[]).map(function(c){return {p:c.p.slice(),a:c.a.slice(),s:c.s.slice()}})};
++      'kind lk ck vo vs dl bio ln ht pl cr tr sst sr sd q0'.split(' ').forEach(function(k){if(T[k])s[k]=T[k].slice()});
++      // 장면을 만들 때 쓰는 설정 상수
++      var C=LAST.config.C;s.screen={lineAlpha:C.slice(1895,1902),txDiv:C[1923],riverHead:C[1951]};
++      return LAST.snapshot=s},
++    // 색 전용 갱신용. vs 는 ViewState
++    getLayer:function(worldId,vs){activeWorld(worldId);return {view:vs.view,colors:computeLayer(vs,LAST.T),info:layerInfo(worldId,vs)}},
++    // 분포 그래프의 수치(곡선·중앙값·평균). 그릴 값이 없으면 null. range={lo,hi,sqrt}
++    getDensity:function(worldId,key,range){if(LAST||worldId)activeWorld(worldId);var T=LAST&&LAST.T;if(!T||!T.vv)return null;if(key==='ss'&&!T.sst)return null;
++      T.kd=T.kd||{};var ck=key+'|'+LAST.config.G.wet+'|'+LAST.config.G.tmp;return T.kd[ck]||(T.kd[ck]=densityStats(LAST.config,T,key,range))},
++    // 지도 한 장에 필요한 타일 값. 색은 vs 를 따르므로 그릴 때마다 새로 만듦
++    getMapTiles:function(worldId,vs){activeWorld(worldId);var T=LAST.T,v=LAST.v,vf=LAST.vf,n=v.length,i,col=new Float64Array(3*n),lk=new Float64Array(n),off=[0],adj=[];
++      for(i=0;i<n;i++){var c=colOf(LAST.config,vs,T,i,v[i],vf[i]);col[3*i]=c[0];col[3*i+1]=c[1];col[3*i+2]=c[2];lk[i]=T.lk[i]?1:0;adj.push.apply(adj,T.bnb[i]);off.push(adj.length)}
++      return {col:col,kind:T.kind.slice(),lk:lk,ht:T.ht.slice(),off:off,adj:adj}},
++    // 광선(globe 좌표)이 닿는 타일. 구에 먼저 맞춘 뒤 실제 지형 삼각형으로 다시 고름. 없으면 -1
++    pickTile:function(worldId,o,d){activeWorld(worldId);this.preparePick(worldId);
++      var x=window.__hpRust,RT=LAST.RT,b=o[0]*d[0]+o[1]*d[1]+o[2]*d[2],oo=o[0]*o[0]+o[1]*o[1]+o[2]*o[2],r2=LAST.config.C[1963],best=-1,it;
++      // 구에 맞춘 타일의 높이로 반지름을 고쳐 다시 맞춤 (확대한 산에서 중요)
++      for(it=0;it<3;it++){var ds=b*b-oo+r2;if(ds<0)break;var t=-b-Math.sqrt(ds),px=o[0]+d[0]*t,py=o[1]+d[1]*t,pz=o[2]+d[2]*t,len=Math.hypot(px,py,pz);
++        best=x.hp_pick_walk(px/len,py/len,pz/len,best);
++        if(!RT)break;var rr=RT[best]*RT[best];if(Math.abs(rr-r2)<LAST.config.C[1964])break;r2=rr}
++      if(best<0||!LAST.CSf)return best;
++      var seen={},q=[best],cand=[best],h,hit=-1,bt=LAST.config.C[1966],E=window.__hpE,self=this;seen[best]=1;
++      for(h=0;h<2;h++){var nq=[];q.forEach(function(a){self.getNeighbors(worldId,a).forEach(function(y){if(!seen[y]){seen[y]=1;nq.push(y);cand.push(y)}})});q=nq}
++      cand.forEach(function(id){var m=LAST.tp[id].length,mesh=self.getTileMesh(worldId,id,0),B=new Float64Array(E.memory.buffer,E.buf(),256),th;
++        B.set(o.concat(d,mesh.center,mesh.ring));th=E.ray_fan(m,LAST.config.C[1965],bt);if(th<bt){bt=th;hit=id}});
++      return hit>=0?hit:best},
++    // 타일 하나의 중심과 둘레 꼭짓점(지형 높이 반영). lift 는 표면 위로 띄우는 양
++    getTileMesh:function(worldId,i,lift){activeWorld(worldId);var L=LAST,tp=L.tp[i],ring=[],k,r,d;if(lift===undefined)lift=.0005;
++      for(k=0;k<tp.length;k++){d=tp[k];r=(L.CSf?L.CSf(d.id):1)+lift;ring.push(d[0]*r,d[1]*r,d[2]*r)}
++      var rc=(L.RT?L.RT[i]:1)+lift,p=L.v[i];return {center:[p[0]*rc,p[1]*rc,p[2]*rc],ring:ring}},
++    // 지도 한 장의 픽셀(RGBA 복사본). opt={width,height,equirect,shade,view(ViewState)}
++    renderMap:function(worldId,opt){activeWorld(worldId);var api=window.__hpRust,v=LAST.v,n=v.length,W=opt.width,H=opt.height,v3=new Float64Array(3*n),i,m=this.getMapTiles(worldId,opt.view);
++      if(!api||!api.hp_map_image)throw new Error('hp_map_image: Rust 커널을 쓸 수 없음');
++      for(i=0;i<n;i++)v3.set(v[i],3*i);
++      var ins=[v3,m.col,m.kind,m.lk,m.ht,m.off,m.adj,LAST.config.C.slice(1979,2005)],ps=ins.map(function(a){return api.hp_alloc_f64(a.length||1)}),po=api.hp_alloc_u8(4*W*H);
++      ins.forEach(function(a,k){new Float64Array(api.memory.buffer,ps[k],a.length).set(a)});
++      api.hp_map_image.apply(null,ps.concat([opt.shade?1:0,opt.equirect?1:0,W,H,LAST.config.seed>>>0,m.adj.length,n,po]));
++      var rgba=new Uint8ClampedArray(api.memory.buffer,po,4*W*H).slice();
++      ins.forEach(function(a,k){api.hp_free_f64(ps[k],a.length||1)});api.hp_free_u8(po,4*W*H);
++      return rgba},
++    // 지도에 그릴 강 곡선. points 는 [경도,위도,굵기] 반복, lengths 는 강별 점 수. 강이 없으면 null
++    getMapRivers:function(worldId,wScale,thin){activeWorld(worldId);var S=this.getWorldSnapshot(worldId),cent=LAST.cent,chains=S.rivers.filter(function(c){return c.p.length>=2}),start=[0],ids=[],acc=[],sz=[],q=0,i,n=cent.length,c3=new Float64Array(3*n);
++      if(!chains.length)return null;
++      chains.forEach(function(c){for(var j=0;j<c.p.length;j++){ids.push(c.p[j]);acc.push(c.a[j]);sz.push(c.s[j])}start.push(ids.length);q+=(c.p.length-1)*5+1});
++      for(i=0;i<n;i++)c3.set(cent[i],3*i);
++      var R=rustF64('hp_map_rivers',[c3,start,ids,acc,sz],3*q,function(fn,p,o){fn.apply(null,p.concat([S.riverT,LAST.config.level,thin?0:1,wScale,LAST.config.seed>>>0,n,chains.length,ids.length,q,o]))});
++      return {points:R,lengths:chains.map(function(c){return (c.p.length-1)*5+1})}},
++    // 타일 선택용 데이터를 WASM 에 올림 (월드마다 한 번)
++    preparePick:function(worldId){activeWorld(worldId);var x=window.__hpRust,v=LAST.v;if(x.pickV===v&&x.pickId===LAST.worldId)return;
++      tileStore(LAST.T,v,LAST.T.bnb);x.hp_pick_set(x.hp_store_ptr(28),x.hp_store_ptr(7),x.hp_store_ptr(8),v.length,x.hp_store_len(8));x.pickV=v;x.pickId=LAST.worldId},
++    // 범례의 색 눈금 한 점. kind='tempColOf'|'humColOf'|'rainCol'
++    getRampColor:function(kind,x){return {tempColOf:tempColOf,humColOf:humColOf,rainCol:rainCol}[kind](x)},
++    // 현재 표시 중인 월드 데이터의 식별자. 같은 데이터를 다시 그리면 그대로, 새로 생성하면 바뀜. 없으면 0
++    getWorldId:function(){return LAST?LAST.worldId:0},
++    getNeighbors:function(worldId,i){activeWorld(worldId);return Array.from(LAST.T.bnb[i])},
++    getTileInfo:function(worldId,i){activeWorld(worldId);var T=LAST.T,p=LAST.v[i],land=T.kind[i]>1&&!T.lk[i];
++      var c=T.clm&&T.clm[i];
++      return {tileId:i,
++        landClass:T.kind[i]>1?lc5(T,i):null,
++        glacier:glacSea(LAST.config,T,i,p),
++        river:T.kind[i]>1||T.lk[i]?readRiver(T,i):null,
++        lake:T.lk[i]?lakeSim(LAST.config,T,i):null,
++        temperature:{value:tempOf(LAST.config,T,i,p),warmest:c&&c.Tw>-90?c.Tw:null,coldest:c&&c.Tw>-90?c.Tc:null},
++        humidity:{value:humField(T)[i],recycled:T.rc?T.rc[i]:0},
++        rain:rainField(LAST.config,T)[i],
++        biome:land&&T.bio?readBiome(LAST.config,T,i,p):null}}
++  };
++  var planetService=new PlanetService(planetBridge);
++  // 분포 그래프가 있는 화면과 그 항목, 항목별 범위
++  var DENSITY_VIEWS={heat:['hh','hm'],stress:['st'],wind:['wd'],cur:['cu','ss'],wet:['hu'],rain:['rn'],bio:['bt','bm']},
++    DENSITY_RANGE={hm:{lo:0},rn:{lo:0,sqrt:true},bm:{lo:0,hi:100}};
++  // planet 쪽: vs 화면의 범례·분포 그래프가 쓰는 값만 계산 (LayerData.info)
++  function layerInfo(worldId,vs){var view=vs.view,env=vs.env,I={},br=planetBridge;
++    if(view==='plateType')I.plates=br.getPlateCounts(worldId);
++    var ramp=LEGEND_STOPS[view];if(ramp)I.ramp=ramp[1].map(function(x){return br.getRampColor(ramp[0],x)});
++    if(view==='bio'&&!env)I.biomes=br.getBiomeStats(worldId);
++    if(env==='res')I.report=br.getClimateReport(worldId);
++    var keys=view==='bio'&&env?null:DENSITY_VIEWS[view];
++    // 그래프 계산이 실패하면 그래프만 빠진다
++    if(keys)try{
++      if(view==='heat'){I.land=br.getLandStats(worldId);I.sea=LAST.T.world.sea}
++      var D={};keys.forEach(function(k){D[k]=br.getDensity(worldId,k,DENSITY_RANGE[k]||{})});
++      I.density=D;I.binOffset=LAST.config.C[1927];
++    }catch(e){delete I.density}
++    return I}
++  // planet 쪽: 분포 그래프에 넣을 값 묶음
++  function densityValues(T,key){
++    function land(fn){return kdeVals(T,kL(T),fn)}function sea_(fn){return kdeVals(T,kS(T),fn)}function both(fn){return [land(fn),sea_(fn)]}
++    var h,r;
++    switch(key){
++      case 'hh':return both(function(i){return T.ht[i]});
++      case 'hm':return [land(function(i){return elevM(LAST.config,T,T.ht[i])})];
++      case 'st':return both(function(i){return Math.abs(T.st[i])>=.01?T.st[i]:NaN});
++      case 'wd':return both(function(i){var w=T.wd[i];return w?Math.hypot(w[0],w[1],w[2]):NaN});
++      case 'cu':return [sea_(function(i){return T.cu[i]})];
++      case 'ss':return [sea_(function(i){return T.sst[i]>-50?T.sst[i]:NaN})];
++      case 'hu':h=humField(T);return both(function(i){return h[i]});
++      case 'rn':r=rainField(LAST.config,T);return both(function(i){return r[i]});
++      case 'bt':return [land(function(i){return climate(LAST.config,T,i,T.vv[i]).t})];
++      case 'bm':return [land(function(i){return climate(LAST.config,T,i,T.vv[i]).mi*100})];
++    }
++    throw new Error('알 수 없는 분포: '+key)}
++  // 범위·밀도 계산은 Rust(hp_density). 여기서는 값만 모아 넘긴다
++  function densityStats(cfg,T,key,o){var f=o.sqrt?Math.sqrt:function(x){return x},t=[],v=[],off=[0],ks=[];
++    densityValues(T,key).forEach(function(a,k){if(!a.length)return;a.forEach(function(x){v.push(x);t.push(f(x))});off.push(v.length);ks.push(k)});
++    if(!ks.length)return null;
++    var R=rustF64('hp_density',[t,v,off],4+162*ks.length,function(fn,p,out){fn(p[0],p[1],p[2],ks.length,o.lo!=null?f(o.lo):NaN,o.hi!=null?f(o.hi):NaN,cfg.C[1924],cfg.C[1925],cfg.C[1926],out)});
++    return {lo:R[0],hi:R[1],bw:R[2],ym:R[3],sets:ks.map(function(k,n){var at=4+162*n;return {k:k,d:R.slice(at,at+160),med:R[at+160],mean:R[at+161]}})}}
++  // ---------- terrain painting: seamless, non-repeating textures synthesized with EmbarkStudios/texture-synthesis, blended per vertex and multiplied onto the biome colour ----------
++  var WNF='float wtH(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float wtN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(wtH(i),wtH(i+vec3(1.,0.,0.)),f.x),mix(wtH(i+vec3(0.,1.,0.)),wtH(i+vec3(1.,1.,0.)),f.x),f.y),mix(mix(wtH(i+vec3(0.,0.,1.)),wtH(i+vec3(1.,0.,1.)),f.x),mix(wtH(i+vec3(0.,1.,1.)),wtH(i+vec3(1.,1.,1.)),f.x),f.y),f.z);}';
++  var TXU={uOn:{value:1},uS:{value:11},uA:{value:1}},TXI=false,TXB=[1,2,3,4,4,4,5,2,4,2,6,5,8,8,7,7],   // biome -> texture: 1 snow 2 tundra/gravel 3 rock 4 forest 5 grass 6 sand 7 wetland 8 rainforest
++      TXF="#ifdef USE_COLOR\n{vec3 txN=normalize(vTp);vec3 txW=pow(abs(txN),vec3(4.));txW/=txW.x+txW.y+txW.z;\nvec3 txP=txN*uS,txQ=TXR*(txN*uS*.41)+vec3(3.7,1.3,8.1);\nvec2 ua=txP.yz,ub=txP.zx,uc=txP.xy,a1=dFdx(ua),a2=dFdy(ua),b1=dFdx(ub),b2=dFdy(ub),c1=dFdx(uc),c2=dFdy(uc);\nvec2 va=txQ.yz,vb=txQ.zx,vc=txQ.xy,d1=dFdx(va),d2=dFdy(va),e1=dFdx(vb),e2=dFdy(vb),g1=dFdx(vc),g2=dFdy(vc);\nfloat txS=vWa.x+vWa.y+vWa.z+vWa.w+vWb.x+vWb.y+vWb.z+vWb.w;\nif(uOn>.5&&txS>.05){vec3 acc=vec3(0.);\n#define TXS(S) (textureGrad(S,ua,a1,a2).rgb*txW.x+textureGrad(S,ub,b1,b2).rgb*txW.y+textureGrad(S,uc,c1,c2).rgb*txW.z)\n#define TXQ(S) (textureGrad(S,va,d1,d2).rgb*txW.x+textureGrad(S,vb,e1,e2).rgb*txW.y+textureGrad(S,vc,g1,g2).rgb*txW.z)\n#define TXC(W,S) if(W>.03){acc+=W*((TXS(S)*2.-1.)*.7+(TXQ(S)*2.-1.)*.5);}\nTXC(vWa.x,uT0)\nTXC(vWa.y,uT1)\nTXC(vWa.z,uT2)\nTXC(vWa.w,uT3)\nTXC(vWb.x,uT4)\nTXC(vWb.y,uT5)\nTXC(vWb.z,uT6)\nTXC(vWb.w,uT7)\ndiffuseColor.rgb*=mix(vec3(1.),clamp(vec3(1.)+acc/txS,.3,2.),uA*min(1.,txS));}\nif(uOn>.5&&vWl>.02){vec3 wq=txN*uS*9.;diffuseColor.rgb*=mix(1.,.8+.4*(wtN(wq)*.6+wtN(wq*2.3+vec3(7.1))*.4),vWl);}}\n#endif";
++  function txOn(vs){return vs.view==='terr'}
++  function smoothView(vs){return vs.view==='temp'||vs.view==='wet'||vs.view==='rain'}
++  function txDom(T,t){return T.lk[t]?2:(T.kind[t]>=2?1:0)}
++  function txClsAll(cfg,T,n){var I=new Float64Array(9*n),i,o,d,c,api=window.__hpRust,V=null;
++    // 기후 저장소는 한 번만 선택하고, 타일마다 Rust 를 부르지 않고 바로 읽음
++    if(T.clm&&api.hp_climate_select(T.clm.hpId))V=new Float64Array(api.memory.buffer,api.hp_climate_ptr(),48*n);
++    for(i=0;i<n;i++){o=9*i;I[o]=T.bio?T.bio[i]:-1;I[o+1]=T.lk[i]?1:0;I[o+2]=T.kind[i];I[o+3]=T.dl&&T.dl[i]?1:0;I[o+4]=T.vo&&T.vo[i]?1:0;
++      if(V&&T.clm.allLazy)d=null;else{d=T.clm&&Object.getOwnPropertyDescriptor(T.clm,i);if(!d)continue}
++      if(V&&(!d||d.get)){I[o+5]=1;I[o+6]=V[48*i+4];I[o+7]=V[48*i];I[o+8]=V[48*i+13]}else{c=T.clm[i];if(c){I[o+5]=1;I[o+6]=c.Tw;I[o+7]=c.m;I[o+8]=c.rl}}}
++    return rustF64('hp_tex_class',[I,cfg.C.slice(1903,1908).concat(TXB)],n,function(f,p,o){f(p[0],p[1],n,o)})}
++  // every tile corner takes the mean colour of the like tiles (land / sea / lake) that meet there, so biomes fade into each other instead of changing at the hex edge
++  function smoothRing(cfg,col,nv,rs,tp,f,T,shore){return window.__hpRing(col,nv,rs,tp,f,function(t){return txDom(T,t)},shore,cfg.C)}
++  // texture weights per vertex (8 classes in two vec4): a tile centre is pure, a corner is the mix of the textured tiles around it
++  function txWeights(nt,n,K,rs,order,f){var api=window.__hpRust,m=f.length,c=rs[n],i,mem;
++    var pk=api.hp_alloc_u8(n),pr=api.hp_alloc_u32(n+1),po=api.hp_alloc_u32(c),pf=api.hp_alloc_u32(3*m),pa=api.hp_alloc_u8(4*nt),pb=api.hp_alloc_u8(4*nt),pl=api.hp_alloc_u8(nt);
++    mem=api.memory.buffer;new Uint8Array(mem,pk,n).set(K);new Uint32Array(mem,pr,n+1).set(rs);new Uint32Array(mem,po,c).set(order);var F=new Uint32Array(mem,pf,3*m);for(i=0;i<m;i++)F.set(f[i],3*i);
++    api.hp_tx_weights(pk,pr,po,pf,m,n,nt,pa,pb,pl);mem=api.memory.buffer;
++    var A=new Uint8Array(mem,pa,4*nt).slice(),B=new Uint8Array(mem,pb,4*nt).slice(),Lw=new Uint8Array(mem,pl,nt).slice();
++    api.hp_free_u8(pk,n);api.hp_free_u32(pr,n+1);api.hp_free_u32(po,c);api.hp_free_u32(pf,3*m);api.hp_free_u8(pa,4*nt);api.hp_free_u8(pb,4*nt);api.hp_free_u8(pl,nt);
++    return [A,B,Lw]}
++  function txInit(){if(TXI)return;TXI=true;var g=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1,THREE.RGBAFormat);g.needsUpdate=true;
++    window.__TXD.forEach(function(u,k){var n='uT'+k;TXU[n]={value:g};var im=new Image();im.onload=function(){var x=new THREE.Texture(im);x.wrapS=x.wrapT=THREE.RepeatWrapping;x.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());x.needsUpdate=true;TXU[n].value=x;try{wake=performance.now()}catch(e){}};im.src=u})}
++  function txMat(vs,level,txDiv){var m=new THREE.MeshLambertMaterial({vertexColors:true});if(!(renderer&&renderer.capabilities.isWebGL2&&window.__TXD&&window.__TXD.length===8))return m;   // WebGL1 keeps the plain colours
++    txInit();TXU.uOn.value=txOn(vs)?1:0;TXU.uS.value=level/txDiv;   // texture period ~7 tiles whatever the resolution
++    m.onBeforeCompile=function(s){for(var k in TXU)s.uniforms[k]=TXU[k];
++      s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aWa,aWb;attribute float aWl;varying float vWl;varying vec4 vWa,vWb;varying vec3 vTp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWa=aWa;vWb=aWb;vWl=aWl;vTp=position;');
++      s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+WNF+'varying float vWl;varying vec4 vWa,vWb;varying vec3 vTp;uniform float uOn,uS,uA;uniform sampler2D uT0,uT1,uT2,uT3,uT4,uT5,uT6,uT7;\nconst mat3 TXR=mat3(vec3(0.81063,0.51453,-0.27955),vec3(-0.45636,0.85425,0.24897),vec3(0.36691,-0.07425,0.92729));').replace('#include <color_fragment>','#include <color_fragment>\n'+TXF)};
++    return m}
++  function colOf(cfg,vs,T,i,p,fs){var k=vs.view;return k==='belt'?(T.ob&&T.ob[i]>.008?mx(hex(0xffe08a),hex(0xd9381e),Math.min(1,T.ob[i]/.09)):hex(T.kind[i]<2?0x1f3f57:0x77776f)):k==='crust'?(T.cs&&T.cs[i]?hex(0xffe28a):(T.cc&&T.cc[i]>=0?crustCellColor(T.pl[i],T.cc[i]):hex(0x245b83))):(vs.showPent&&fs.length===5)?C.pent:(k==='plate'?plateCol(T.pl[i]):k==='plateType'?(T.world.plates[T.pl[i]].c?hex(0xd6a84b):hex(0x287fb8)):k==='wet'?humCol(T,i):k==='rain'?rainMapCol(cfg,T,i):k==='cur'?curBase(T,i):k==='wind'?windBase(T,i):k==='bio'?(vs.env?envCol(cfg,vs.env,T,i,p):eco(T,i,bioCol(cfg,T,i,p))):k==='stress'?(T.vo&&T.vo[i]?hex(T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a):stressTile(T,i)):k==='temp'?tempCol(cfg,T,i,p):k==='heat'?rampTile(T,'ht',i,function(k){return Math.max(0,Math.min(1,T.ht[k]))},HS,false):tileCol(cfg,T,i,p));}
++
++  // ---------- density plots: smoothed histogram (Gaussian kernel on 160 bins) of the value an overlay shows, land and sea as separate curves (each integrates to 1) ----------
++  function kdeVals(T,pred,fn){var a=[],i,n=T.vv.length,x;for(i=0;i<n;i++)if(pred(i)){x=fn(i);if(isFinite(x))a.push(x)}return a}
++  function kdeFmt(x){var a=Math.abs(x);return a>=1000?Math.round(x).toLocaleString('ko-KR'):a>=100?Math.round(x)+'':a>=10?x.toFixed(1):x.toFixed(2)}
++  // I=LayerData.info. 통계는 I.density[key] 에 이미 계산돼 있음
++  function kdePlot(I,key,title,unit,sets,o){o=o||{};
++    var D=I.density[key];if(!D)return '';
++    var f=o.f||function(x){return x},fi=o.fi||function(x){return x},B=160,W=300,H=64,i,lo=D.lo,hi=D.hi,bw=D.bw,ym=D.ym;
++    sets=D.sets.map(function(s){return {n:sets[s.k].n,c:sets[s.k].c,d:s.d,med:s.med,mean:s.mean}});
++    var X=function(t){return 4+(t-lo)/(hi-lo)*(W-8)},g='<svg viewBox="0 0 '+W+' '+(H+14)+'" width="100%" style="max-width:330px;display:block;margin-top:3px">';
++    (o.mark||[]).forEach(function(m){var x=X(f(m[0]));if(x>4&&x<W-4)g+='<line x1="'+x+'" x2="'+x+'" y1="2" y2="'+H+'" stroke="#999" stroke-width=".6"/><text x="'+(x+2)+'" y="9" font-size="8" fill="#aaa">'+m[1]+'</text>'});
++    sets.forEach(function(s){var p='M4 '+H,x;for(i=0;i<B;i++)p+=' L'+X(lo+(i+I.binOffset)*bw).toFixed(1)+' '+(H-s.d[i]/ym*(H-6)).toFixed(1);p+=' L'+(W-4)+' '+H+' Z';
++      g+='<path d="'+p+'" fill="'+s.c+'" fill-opacity=".22" stroke="'+s.c+'" stroke-width="1.2"/>';x=X(f(s.med));g+='<line x1="'+x+'" x2="'+x+'" y1="4" y2="'+H+'" stroke="'+s.c+'" stroke-dasharray="2 2"/>'});
++    g+='<line x1="4" x2="'+(W-4)+'" y1="'+H+'" y2="'+H+'" stroke="#888" stroke-width=".6"/>';
++    for(i=0;i<=4;i++)g+='<text x="'+X(lo+(hi-lo)*i/4)+'" y="'+(H+11)+'" font-size="9" fill="#bbb" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'">'+kdeFmt(fi(lo+(hi-lo)*i/4))+'</text>';
++    g+='</svg>';
++    return '<div style="font-size:11px;margin-top:6px"><b>📈 '+title+'</b> ('+unit+') · 점선 = 중앙값'+g+sets.map(function(s){return '<span style="color:'+s.c+'">■ '+s.n+'</span> 중앙 '+kdeFmt(s.med)+' · 평균 '+kdeFmt(s.mean)}).join(' &nbsp; ')+'</div>'}
++  var KL='#7fd36b',KS='#4aa8ff';
++  function kL(T){return function(i){return T.kind[i]>1&&!T.lk[i]}}
++  function kS(T){return function(i){return T.kind[i]<2&&!T.lk[i]}}
++  var LS=[{n:'육지',c:KL},{n:'바다',c:KS}],L1=[{n:'육지',c:KL}];
++  function KD(fn){try{return fn()}catch(e){return ''}}
++  function denHeat(I){return kdePlot(I,'hh','행성 높이 (육지·바다)','상대 높이 0~1',LS,{mark:[[I.sea,'해수면']]})
++    +kdePlot(I,'hm','육지 해발고도','m',L1,{mark:[[200,'구릉'],[700,'고지'],[2000,'산악'],[4500,'설봉']]})}
++  // v29: five land classes by elevation (m), measured per crust cell
++  var LC5=[['평야',200,'#8fbf6a'],['구릉',700,'#c9c36a'],['고지',2000,'#c9955a'],['산악',4500,'#9a8578'],['고산 설봉', __C[1928],'#eef3f7']];
++  function lc5(T,i){var m=elevM(LAST.config,T,T.ht[i]),k=0;while(m>=LC5[k][1])k++;return k}
++  function landDist(T){var n=T.vv.length,I=new Float64Array(3*n),i,ids=0;
++    for(i=0;i<n;i++){var land=!(T.kind[i]<2||T.lk[i]),id=T.ln?T.ln[i]:-1;if(id+1>ids)ids=id+1;I.set([land?elevM(LAST.config,T,T.ht[i]):0,land?1:0,id],3*i)}
++    var C=rustF64('hp_land_dist',[I,LC5.map(function(q){return q[1]})],5*(ids+1),function(f,p,o){f(p[0],n,p[1],ids,o)}),all={n:0,c:[0,0,0,0,0]},lands=[];
++    for(var q=0;q<=ids;q++){var id2=q<ids?q:-1,c=Array.from(C.subarray(5*(id2+1),5*(id2+1)+5)),sum=c.reduce(function(a,b){return a+b},0);
++      all.n+=sum;c.forEach(function(x,k){all.c[k]+=x});
++      if(sum>=300)lands.push({id:id2,name:T.linfo&&T.linfo[id2]?T.linfo[id2].name:'작은 섬',n:sum,c:c})}
++    return {all:all,lands:lands.sort(function(a,b){return b.n-a.n})}}
++  function denLand(D){if(!D)return '';window.__hpLD=D;
++    function row(name,r){return '<tr><td style="text-align:left">'+name+'</td><td>'+r.n+'</td>'+r.c.map(function(c){return '<td>'+(r.n?Math.round(c*100/r.n):0)+'</td>'}).join('')+'</tr>'}
++    return '<div style="font-size:11px;margin-top:6px;max-height:190px;overflow:auto"><b>대륙별 지형 분포 (%)</b><table style="border-collapse:collapse;text-align:right;width:100%"><tr><th>대륙</th><th>타일</th>'+
++      LC5.map(function(q){return '<th style="color:'+q[2]+'">'+q[0]+'</th>'}).join('')+'</tr>'+row('전체',D.all)+
++      D.lands.map(function(r){return row(r.name,r)}).join('')+'</table>평야 &lt;200m · 구릉 &lt;700m · 고지 &lt;2000m · 산악 &lt;4500m · 설봉 ≥4500m</div>'}
++  // Pull each connected continent's height distribution toward a shared target.
++  // The remap is monotonic inside a continent, so high/low order (and drainage direction) is kept.
++
++  function denStress(I){var bar=function(n,c){return '<div style="font-size:11px">'+n+' 약<span style="display:inline-block;width:110px;height:8px;margin:0 4px;background:linear-gradient(90deg,'+c+')"></span>강</div>'};return bar('압축','#24323d,#6b4a24 12%,#c9701c 38%,#ffc21f 68%,#fffbd0')+bar('확장','#24323d,#46307a 12%,#8e3fc4 38%,#e56be0 68%,#ffe0fb')+kdePlot(I,'st','지각 응력 (응력 있는 타일만)','− 확장 · + 압축',LS,{mark:[[0,'0']]})}
++  function denWind(I){return kdePlot(I,'wd','풍속','상대값',LS)}
++  function denCur(I){return kdePlot(I,'cu','해류 성질','− 한류 · + 난류',[{n:'바다',c:KS}],{mark:[[0,'0']]})
++    +kdePlot(I,'ss','해수면 수온','°C',[{n:'바다',c:'#ff9a5a'}],{mark:[[0,'0°C']]})}
++  function denWet(I){return kdePlot(I,'hu','대기 수증기','1 = 열대 해상',LS)}
++  function denRain(I){return kdePlot(I,'rn','연 강수량','mm, √ 눈금',LS,{f:Math.sqrt,fi:function(x){return x*x},mark:[[250,'건조'],[1000,'습윤'],[2500,'다우']]})}
++  function denBio(I){return kdePlot(I,'bt','육지 연평균 기온','°C',[{n:'육지',c:'#ff9a5a'}],{mark:[[0,'0°C'],[18,'열대']]})
++    +kdePlot(I,'bm','수분충족률 (실제/잠재 증발산)','%',L1,{mark:[[42,'숲 한계']]})}
++  // 정보 패널은 받은 값만 그린다. I=LayerData.info, map={seed,level} (present 는 WorldSnapshot.world, 화면 전환은 UI 값)
++  function setInfo(vs,I,map){var view=vs.view,env=vs.env,rivers=vs.river;
++    if(RM)RM.visible=!!(SCR&&SCR.carve)&&view!=='bio';if(BRL)BRL.visible=view==='bio'&&rivers;if(AM)AM.visible=vs.flow&&rivers&&view!=='bio';
++    document.getElementById('info').style.display=vs.showInfo?'':'none';var tx=(view==='plateType'?'<span style="color:#d6a84b">■ 대륙판</span> · <span style="color:#55a9df">■ 해양판</span> · 대륙판 '+I.plates.land+'개 / 해양판 '+I.plates.ocean+'개 · 타일을 누르면 판 번호와 종류를 확인할 수 있어요':(view==='crust'?'<span style="color:#ffe28a">■ 지각 핵</span> · 색상별 = 핵에서 확장된 선택 지각 셀 · 파랑 = 해양판':''))+(view==='wind'?'줄무늬: 바람 흐름 · 주황은 동쪽으로, 하늘색은 서쪽으로 · 밝을수록 강해요':'')+(view==='temp'?tempLegend(I.ramp):'')+(view==='wet'?humLegend(I.ramp):'')+(view==='rain'?rainLegend(I.ramp):'')+(view==='bio'&&env?envLegend(env,I.report):view==='bio'?(function(h){return h?'<details style="pointer-events:auto"'+(window.__f_bl?' open':'')+' ontoggle="window.__f_bl=this.open"><summary style="cursor:pointer">바이옴 비율</summary>'+h+'</details>':''})(bioLegend(I.biomes)):'')+(view==='cur'?'줄무늬: 해류 흐름 · 주황은 난류(극 쪽), 파랑은 한류(적도 쪽) · 밝을수록 강해요':'');tx+=KD(function(){return (function(h){return h?'<details style="pointer-events:auto"'+(window.__f_dn?' open':'')+' ontoggle="window.__f_dn=this.open"><summary style="cursor:pointer">📈 분포 그래프</summary>'+h+'</details>':''})((view==='heat'?denLand(I.land)+denHeat(I):'')+(view==='stress'?denStress(I):'')+(view==='wind'?denWind(I):'')+(view==='cur'?denCur(I):'')+(view==='wet'?denWet(I):'')+(view==='rain'?denRain(I):'')+(view==='bio'&&!env?(denBio(I)):''))});info.innerHTML=tx||'<span class="mini">지형 생성 · 맵 #'+map.seed+' · '+(10*map.level*map.level+2).toLocaleString('ko-KR')+'개</span>';}
++  // rivers / grid / borders fade in after the ripple instead of popping up
++  var fadeToken=0;
++  function fadeIn(){var token=++fadeToken,ms=[];globe.children.forEach(function(o,k){if(k>0&&o.material){ms.push([o.material,o.material.opacity,o.material.transparent]);o.material.transparent=true;o.material.opacity=0}});
++    var t0=performance.now();(function f(){if(token!==fadeToken)return;var u=Math.min(1,(performance.now()-t0)/900);ms.forEach(function(m){m[0].opacity=m[1]*u;if(u>=1)m[0].transparent=m[2]});if(u<1)requestAnimationFrame(f)})()}
++  // soft atmosphere rim
++  (function(){var am=new THREE.ShaderMaterial({uniforms:{uA:{value:1}},transparent:true,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false,
++    vertexShader:'varying vec3 n;void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
++    fragmentShader:'uniform float uA;varying vec3 n;void main(){float i=pow(max(0.,.68-dot(n,vec3(0.,0.,1.))),3.)*.3*uA;gl_FragColor=vec4(vec3(.36,.62,1.)*i,i);}'});ATM=am;scene.add(new THREE.Mesh(new THREE.SphereGeometry( __C[1939],48,32),am))})();
++  var stars=null;(function(){var n=1600,p=new Float32Array(n*3),c=new Float32Array(n*3),r=mulberry(4242);for(var i=0;i<n;i++){var z=2*r()-1,a=r()*6.2832,q=Math.sqrt(1-z*z),R=16+8*r(),b= __C[1940]+ __C[1941]*Math.pow(r(),3),w=r();
++    p[i*3]=q*Math.cos(a)*R;p[i*3+1]=z*R;p[i*3+2]=q*Math.sin(a)*R;c[i*3]=b*( __C[1942]+ __C[1943]*w);c[i*3+1]=b* __C[1944];c[i*3+2]=b*(1- __C[1945]*w)}
++    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
++    stars=new THREE.Points(g,new THREE.PointsMaterial({size: __C[1946],vertexColors:true,transparent:true,depthWrite:false}));scene.add(stars)})();
++  // ---------- generation show: the planet is built in front of the player, stage by stage ----------
++  var PIPE=['plate','stress','heat','wind','cur','wet','rain','bio','terr'];
++
++
++  // river ribbon shader: aT = distance from the source; everything beyond uP is cut, the front glows
++  function riverMat(head){return new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,uniforms:{uP:{value:head},uC:{value:new THREE.Color(0x28587f)},uS:TXU.uS,uOn:TXU.uOn},
++    // lit with the same sun / rim / sky lights as the terrain (radial water normal) plus a sun glint: a river now darkens on the night side and shines in the sun instead of glowing flat
++    vertexShader:'attribute float aT,aS;varying float vT,vS;varying vec3 vP,vN,vV;void main(){vT=aT;vS=aS;vP=position;vec4 wp=modelMatrix*vec4(position,1.);vN=mat3(modelMatrix)*position;vV=cameraPosition-wp.xyz;gl_Position=projectionMatrix*viewMatrix*wp;}',
++    fragmentShader:WNF+'uniform float uP,uS,uOn;uniform vec3 uC;varying float vT,vS;varying vec3 vP,vN,vV;void main(){if(vT>uP)discard;float e=clamp(abs(vS)+.2*(wtN(normalize(vP)*uS*24.)-.5),0.,1.);float al=1.-smoothstep(.55,1.,e);if(al<.01)discard;vec3 q=mix(vec3(.55,.75,.9),uC,smoothstep(0.,1.2,uP-vT));if(uOn>.5){vec3 wq=normalize(vP)*uS*9.;q*=.8+.4*(wtN(wq)*.6+wtN(wq*2.3+vec3(7.1))*.4);}q=mix(q*.86,q*1.2+vec3(.03,.06,.07),smoothstep(.15,.95,e));vec3 n=normalize(vN),v=normalize(vV),ls=normalize(vec3(3.,2.,4.));float ds=max(dot(n,ls),0.),dr=max(dot(n,normalize(vec3(-3.,-1.,-2.))),0.);vec3 lit=vec3(1.,.941,.847)*1.05*ds+vec3(.561,.714,1.)*.22*dr+mix(vec3(.427,.373,.298),vec3(.839,.902,1.),.5*n.y+.5)*.62;float sp=pow(max(dot(n,normalize(ls+v)),0.),90.)*step(.001,ds)*.3;gl_FragColor=vec4(q*lit+vec3(1.,.96,.88)*sp*(1.-e),al);}'})}
++
++  // 단계색 화면: 눈금은 한 번 넘기고, 타일마다 [값, 눈금번호, 회청색, 남색] 만 만든다
++  function rampView(vs,T){var k=vs.view;
++    if(k!=='wet'&&k!=='rain'&&k!=='stress'&&k!=='temp'&&k!=='heat')return null;
++    function load(a,b,smooth){var S=new Float64Array(window.__hpE.memory.buffer,window.__hpE.ramp_stops(),163),k=3;S[0]=a.length;S[1]=b?b.length:0;S[2]=smooth?1:0;
++      a.concat(b||[]).forEach(function(q){S[k++]=q[0];S[k++]=q[1][0];S[k++]=q[1][1];S[k++]=q[1][2]})}
++    function code(c){return Math.round(c[0]*255)*65536+Math.round(c[1]*255)*256+Math.round(c[2]*255)}
++    var F,lake=[code(P.lake),2,0,0];
++    if(k==='wet'){load(HUMS,null,true);F=humField(T);return function(i){return T.lk[i]?lake:[Math.max(0,Math.min(1.25,F[i])),0,0,T.kind[i]<2?.4:0]}}
++    if(k==='rain'){load(RAINS,null,true);F=rainField(LAST.config,T);return function(i){var sea=T.kind[i]<2;return T.lk[i]?lake:[Math.max(0,Math.min(4500,F[i])),0,sea?.25:0,sea?.62:0]}}
++    if(k==='stress'){load(stressStops(false),stressStops(true),false);return function(i){return T.vo&&T.vo[i]?[T.vs&&T.vs[i]===2?0xff9a3c:0xff2d1a,2,0,0]:[Math.min(1,Math.abs(T.st[i])/.7),T.st[i]<0?1:0,0,0]}}
++    if(k==='temp'){load(TMPS,null,true);return function(i){return [tempOf(LAST.config,T,i,T.vv[i]),0,0,tempSea(T,i)?.1:0]}}
++    load(HS,null,false);return function(i){return [Math.max(0,Math.min(1,T.ht[i])),0,0,0]}
++  }
++  // 화면 쪽: 받은 색 배열을 GPU 버퍼에 반영만 한다 (위치·인덱스·법선은 건드리지 않음)
++  function recolor(vs){paintLater();var g=globe.children[0].geometry.attributes.color,a=g.array;
++    var L=planetService.getLayer(planetService.getWorldId(),vs);a.set(L.colors);g.needsUpdate=true;
++    if(window.__rsGeo){window.__rsGeo.c.set(a);window.__rsColorChanged=true}
++    return L}
++  // planet 쪽: vs 화면의 정점 색을 새 배열(WASM 메모리와 무관)로 만든다
++  function computeLayer(vs,T){var k=vs.view,rs=LAST.ringStart,v=LAST.v,vf=LAST.vf,i,j,o,c;
++    // 타일 색만 저장(꼭짓점 색은 여기서 다시 만듦). 새로 빌드하면 LAST 와 함께 버려짐
++    var cache=LAST.colorCache||(LAST.colorCache={}),id=k+'|'+vs.env+'|'+vs.showPent,hit=id&&cache[id];
++    var E=window.__hpE,n=v.length,pent=vs.showPent,mode=hit||k==='crust'?0:k==='belt'?1:pent?0:k==='plate'?2:k==='plateType'?3:0,rv=!hit&&mode===0&&k!=='crust'&&!pent?rampView(vs,T):null,w;
++    if(rv)mode=4;w=mode===0?3:mode===1?2:mode===4?4:1;
++    var p=E.paint_in(n,w),r=E.paint_rs(n),P=new Float32Array(E.memory.buffer,p,n*w),R=new Uint32Array(E.memory.buffer,r,n+1);R.set(rs.subarray?rs.subarray(0,n+1):rs.slice(0,n+1));
++    // 기본 지형 화면: Rust 가 만든 타일 색 배열을 통째로 넘긴다 (타일마다 배열을 만들지 않음)
++    var plain=!hit&&mode===0&&!pent&&k==='terr';
++    if(plain){tileCol(LAST.config,T,0);P.set(T.tcol.subarray?T.tcol.subarray(0,3*n):T.tcol.slice(0,3*n))}
++    else for(i=0;i<n;i++){
++      if(mode===1){P[2*i]=T.ob?T.ob[i]:0;P[2*i+1]=T.kind[i]}else if(mode===2)P[i]=T.pl[i];else if(mode===3)P[i]=T.world.plates[T.pl[i]].c?1:0;
++      else if(mode===4)P.set(rv(i),4*i);
++      else if(!hit){c=colOf(LAST.config,vs,T,i,v[i],vf[i]);P[3*i]=c[0];P[3*i+1]=c[1];P[3*i+2]=c[2]}}
++    // colOf 가 WASM 메모리를 쓸 수 있으므로 결과는 paint 뒤에 새로 읽는다
++    var at=E.paint(mode,n),a=new Uint8Array(E.memory.buffer,at,3*(n+rs[n])).slice();
++    if(hit)a.set(hit);
++    if(hit)for(i=0;i<n;i++)for(j=rs[i];j<rs[i+1];j++){o=(n+j)*3;a[o]=a[i*3];a[o+1]=a[i*3+1];a[o+2]=a[i*3+2]}
++    if(id&&!hit)cache[id]=a.slice(0,v.length*3);
++    if(txOn(vs)||smoothView(vs))smoothRing(LAST.config,a,v.length,rs,LAST.tp,LAST.f,T,txOn(vs));
++    return a}
++  // ---------- interaction ----------
++  // one finger: rotate (1:1 with the finger, slower when zoomed in) + inertia · two fingers: pinch to zoom · tap: tile info
++  var drag=false,lx=0,ly=0,sx=0,sy=0,auto=!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),ptr={},pd=1,pz= __C[1953],multi=false,vx=0,vy=0,lt=0;
++  function pcount(){return Object.keys(ptr).length}
++  function pdist(){var k=Object.keys(ptr),a=ptr[k[0]],b=ptr[k[1]];return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
++  // game view: when you zoom in the camera tips forward (up to ~57 deg) and looks at the ground ahead like Civilization; zoomed out it is the plain globe
++  function applyCam(){var alt=cz-1,tg=gameView?1.0*ss(.75,.16,alt):0,th,d=alt;tiltNow+=(tg-tiltNow)*.15;if(Math.abs(tg-tiltNow)<.002)tiltNow=tg;th=tiltNow;
++    cam.position.set(0,-Math.sin(th)*d,1+Math.cos(th)*d);cam.up.set(0,1,0);cam.lookAt(0,0,1);cam.updateMatrixWorld();var nr=Math.min(.1,Math.max(.004,d*.25));if(Math.abs(cam.near-nr)>1e-4){cam.near=nr;cam.updateProjectionMatrix()}
++    if(scene.fog){if(th>.04){scene.fog.near=d*1.6;scene.fog.far=d*7.5}else{scene.fog.near=900;scene.fog.far=1000}}   // distance haze only in game view
++    window.__rsView={d:d,th:th};if(ATM)ATM.uniforms.uA.value=ss(.1,.5,alt)}   // the glow shell must not fill the screen once the camera is inside it
++  function setAlt(a){dist=1+Math.max( __C[1954],Math.min(5,a))} // zoom by height above the surface: even feel from orbit down to the ground
++  function kRot(){return  __C[1955]*2*(dist-1)*Math.tan(cam.fov*Math.PI/360)/Math.max(200,stage.clientHeight)}
++  function clampX(x){return Math.max(- __C[1956],Math.min( __C[1957],x))}
++  stage.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('button,#mapbox'))return;auto=false;ptr[e.pointerId]={x:e.clientX,y:e.clientY};try{stage.setPointerCapture(e.pointerId)}catch(_){}vx=vy=0;
++    if(pcount()===1){drag=true;multi=false;lx=sx=e.clientX;ly=sy=e.clientY}
++    else if(pcount()===2){multi=true;drag=false;pd=pdist();pz=dist}});
++  stage.addEventListener('pointermove',function(e){if(!ptr[e.pointerId])return;ptr[e.pointerId]={x:e.clientX,y:e.clientY};
++    if(pcount()>=2){setAlt((pz-1)*pd/pdist());cz=dist;return}
++    if(!drag)return;
++    var k=kRot(),dx=(e.clientX-lx)*k,dy=(e.clientY-ly)*k;
++    globe.rotation.y+=dx;globe.rotation.x=clampX(globe.rotation.x+dy);
++    vx= __C[1958]*vx+ __C[1959]*dx;vy= __C[1960]*vy+ __C[1961]*dy;lt=performance.now();lx=e.clientX;ly=e.clientY});
++  function pend(e){if(e.target.closest&&e.target.closest('button,#mapbox,#sel,details'))return;var had=ptr[e.pointerId];delete ptr[e.pointerId];var rem=Object.keys(ptr);
++    if(rem.length===1){var q=ptr[rem[0]];lx=q.x;ly=q.y;drag=true;vx=vy=0;return} // pinch ended: keep rotating with the remaining finger, no jump
++    drag=false;if(rem.length>0)return;
++    if(performance.now()-lt>90)vx=vy=0;
++    if(e.type==='pointercancel'||multi||!had||!SCR||Math.hypot(e.clientX-sx,e.clientY-sy)>10)return;
++    var r=stage.getBoundingClientRect(),m=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();
++    if(!(window.__rsRay&&window.__rsRay(m.x,m.y,rc.ray)))rc.setFromCamera(m,cam);var ti=rayTile(rc.ray);if(ti>=0)pick(ti);else clearSel()}
++  ['sel'].forEach(function(id){var el=document.getElementById(id);['pointerdown','pointerup','click','wheel','touchstart','touchmove'].forEach(function(t){el.addEventListener(t,function(ev){ev.stopPropagation()},{passive:true})})});stage.addEventListener('pointerdown',function(ev){if(ev.target.closest&&ev.target.closest('details'))ev.stopImmediatePropagation()},true);stage.addEventListener('pointerup',pend);stage.addEventListener('pointercancel',pend);
++  stage.addEventListener('wheel',function(e){e.preventDefault();setAlt((dist-1)*Math.exp(e.deltaY* __C[1962]))},{passive:false});
++  ['gesturestart','gesturechange','gestureend'].forEach(function(g){document.addEventListener(g,function(e){e.preventDefault()})}); // iOS Safari page pinch
++  stage.addEventListener('contextmenu',function(e){e.preventDefault()});
++
++  // ---------- tile picking: 광선을 globe 좌표로 바꾸는 일만 화면에서 하고, 고르기는 PlanetService 가 한다 ----------
++  function eBuf(){var e=window.__hpE;return new Float64Array(e.memory.buffer,e.buf(),256)}
++  function rayTile(ry){if(!SCR)return -1;globe.updateMatrixWorld();var inv=new THREE.Matrix4().copy(globe.matrixWorld).invert(),o=ry.origin.clone().applyMatrix4(inv),d=ry.direction.clone().transformDirection(inv);
++    return planetService.pickTile(planetService.getWorldId(),[o.x,o.y,o.z],[d.x,d.y,d.z])}
++  function dropSel(){if(hl){globe.remove(hl);hl.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hl=null}}
++  // yellow fan + outline lifted a hair above the very same triangles the terrain is made of
++  function selMesh(i){var M=planetService.getTileMesh(planetService.getWorldId(),i),pts=M.ring,m=pts.length/3,fill,p=M.center;
++    var B=eBuf();B.set(p.concat(pts));window.__hpE.sel_fan(m);fill=B.slice(128,128+9*m);
++    var g1=new THREE.BufferGeometry(),g2=new THREE.BufferGeometry(),grp=new THREE.Group();
++    g1.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g2.setAttribute('position',new THREE.Float32BufferAttribute(fill,3));
++    grp.add(new THREE.Mesh(g2,new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));
++    grp.add(new THREE.LineLoop(g1,new THREE.LineBasicMaterial({color:0xffd23f})));return grp}
++  function pick(i){selI=i;var T=planetService.getWorldSnapshot(planetService.getWorldId()),q=planetService.getTileInfo(planetService.getWorldId(),i);
++    collapseLegend();document.getElementById('sel').innerHTML='<b>'+(T.lk[i]?(T.ck&&T.ck[i]?'칼데라호':'호수'):(T.vo&&T.vo[i])?(T.kind[i]>1?'':'해저 ')+(T.vs&&T.vs[i]===2?'휴화산':'활화산')+['',' (섭입대)',' (열곡)',' (열점)'][T.vo[i]]:(T.dl&&T.dl[i])?'삼각주':(q.glacier||(T.bio&&T.bio[i]===0))?'빙하':T.kind[i]>1?LC5[q.landClass][0]:KN[T.kind[i]])+'</b>'+(T.ln&&T.ln[i]>=0&&T.linfo[T.ln[i]]?' · '+T.linfo[T.ln[i]].name:'')+(T.kind[i]<2&&!T.lk[i]?' · 수심 약 '+Math.max(10,Math.round((T.world.sea-T.ht[i])*T.world.depthK/10)*10).toLocaleString('ko-KR')+'m':' · 고도 약 '+(Math.round(7500*Math.pow(Math.max(0,(T.ht[i]-T.world.sea- __C[1967])/(1-T.world.sea- __C[1968])),2)/10)*10).toLocaleString('ko-KR')+'m')+' · '+(T.pent[i]?'오각형 · ':'')+'판 '+(T.pl[i]+1)+(' ('+(T.plates[T.pl[i]].c?'대륙판':'해양판')+' · '+((T.cr&&T.cr[i])?'대륙 지각':'해양 지각')+')')+(T.tr[i]?' · 강 '+T.tr[i]+'변':'')+(T.kind[i]>1||T.lk[i]?'<br>'+riverText(T,i,q.river):'')+(T.lk[i]?lakeInfo(q.lake):'')+(UI.view==='cur'&&T.sst&&T.kind[i]<2&&T.sst[i]>-50?'<br>🌡 해수면 온도 약 '+Math.round(T.sst[i])+'°C · 위도 + 해류 보정':'')+(UI.view==='temp'?'<br>'+tempInfo(T,i,q.temperature):UI.view==='wet'?'<br>'+humInfo(T,i,q.humidity)+'<br>'+rainInfo(T,i,q.rain):UI.view==='rain'?'<br>'+rainInfo(T,i,q.rain):'')+(T.kind[i]>1&&!T.lk[i]?(q.biome?bioDetail(T,i,q.biome):''):'')+(T.kind[i]<2&&T.sr&&T.sr[i]>=0?'<br>'+seaInfo(T,i):'');
++    dropSel();
++    hl=selMesh(i);globe.add(hl)}
++
++  var lv=document.getElementById('lv'),lvn=document.getElementById('lvn');
++  lv.addEventListener('input',function(){lvn.textContent=lv.value+'단계 · '+(10*lv.value*lv.value+2).toLocaleString('ko-KR')+'개'+(lv.value>128?' · 느림':'')});
++  lv.addEventListener('change',function(){level=+lv.value;markPending()});
++  document.getElementById('seed').addEventListener('click',function(){seed=Math.floor(Math.random()*100000);markPending()});
++  var optDefs=[
++    ['sea',60,80,70,function(v){return v+'%'}],
++    ['mt',60,150,100,function(v){return (v/100).toFixed(2)+'×'}],
++    ['np',5,25,12,function(v){return v+'개'}],
++    ['tmp',-8,8,0,function(v){return (v>0?'+':'')+v+'℃'}],
++    ['wet',50,180,100,function(v){return (v/100).toFixed(2)+'×'}],
++    ['eqh',40,100,50,function(v){return v+'%'}],
++    ['crustCells',30,400,180,function(v){return v+'개'}],
++    ['crustCores',1,10,2,function(v){return v+'개'}],
++    ['crustMode',0,2,1,function(v){return ['초대륙','보통','작은 대륙'][v]}],
++    ['crustShape',0,100,50,function(v){return v+'%'}]
++  ];
++  function syncOpt(id,value){var el=document.getElementById('g_'+id),out=document.getElementById('v_'+id),raw=(id==='sea'||id==='mt'||id==='wet'||id==='eqh')?Math.round(value*100):value;if(el)el.value=raw;if(out){var d=optDefs.filter(function(x){return x[0]===id})[0];out.textContent=d?d[4](raw):String(raw)}}
++  function bindOpt(d){var id=d[0],el=document.getElementById('g_'+id),out=document.getElementById('v_'+id);el.addEventListener('input',function(){out.textContent=d[4](+el.value)});el.addEventListener('change',function(){var v=+el.value;if(id==='crustCells')CRUST_CELLS=v;else if(id==='crustCores')CRUST_CORES=v;else if(id==='crustMode')CRUST_MODE=v;else if(id==='crustShape')CRUST_SHAPE=v;else if(id==='sea'||id==='mt'||id==='wet'||id==='eqh')G[id]=v/100;else G[id]=v;markPending()})}
++  optDefs.forEach(bindOpt);
++  document.getElementById('g_rnd').addEventListener('click',function(){G.sea= __C[1969]+Math.random()* __C[1970];G.mt= __C[1971]+Math.random()* __C[1972];G.np=5+Math.floor(Math.random()*21);G.tmp=-8+Math.floor(Math.random()*17);G.wet= __C[1973]+Math.random()* __C[1974];CRUST_CELLS=30+Math.floor(Math.random()*371);CRUST_CELLS=Math.round(CRUST_CELLS/5)*5;CRUST_CORES=1+Math.floor(Math.random()*10);CRUST_MODE=Math.floor(Math.random()*3);CRUST_SHAPE=5*Math.floor(Math.random()*21);optDefs.forEach(function(d){syncOpt(d[0],d[0]==='crustCells'?CRUST_CELLS:d[0]==='crustCores'?CRUST_CORES:d[0]==='crustMode'?CRUST_MODE:d[0]==='crustShape'?CRUST_SHAPE:G[d[0]])});seed=Math.floor(Math.random()*100000);markPending()});
++  document.getElementById('names').addEventListener('click',function(){UI.showNames=!UI.showNames;this.classList.toggle('on',UI.showNames);updNames();if(mapOpen)drawMap()});
++  function hashStr(){return 's='+seed+'&sea='+G.sea.toFixed(2)+'&mt='+G.mt.toFixed(2)+'&np='+G.np+'&tmp='+G.tmp+'&wet='+G.wet.toFixed(2)+'&cc='+CRUST_CELLS+'&cn='+CRUST_CORES+'&cm='+CRUST_MODE+'&cx='+CRUST_SHAPE+'&eq='+G.eqh.toFixed(2)+'&dv='+encodeURIComponent(JSON.stringify(DV))+'&l='+level}
++  function applyHash(){try{var h=location.hash.replace(/^#/,''),m,q=new URLSearchParams(h);if(m=h.match(/^m(\d+)-([0-2]{5})-(\d+)$/)){seed=+m[1];G.sea=[.62,.70,.80][+m[2][0]];G.mt=[.75,1,1.3][+m[2][1]];G.np=[10,19,32][+m[2][2]];G.tmp=[-6,0,6][+m[2][3]];G.wet=[.6,1,1.6][+m[2][4]];level=Math.max(16,Math.min(192,+m[3]))}else{
++      if(q.has('s'))seed=+q.get('s');['sea','mt','np','tmp','wet'].forEach(function(k){if(q.has(k))G[k]=+q.get(k)});if(q.has('cc'))CRUST_CELLS=+q.get('cc');if(q.has('cn'))CRUST_CORES=+q.get('cn');if(q.has('cm'))CRUST_MODE=+q.get('cm');if(q.has('cx'))CRUST_SHAPE=+q.get('cx');if(q.has('l'))level=Math.max(16,Math.min(192,+q.get('l')))}
++      if(q.has('s'))dvSet(q.has('dv')?JSON.parse(q.get('dv')):{},true);if(q.has('eq'))G.eqh=+q.get('eq');G.eqh=Math.max(.4,Math.min(1,G.eqh));G.sea=Math.max(.60,Math.min(.80,G.sea));G.np=Math.max(5,Math.min(25,G.np));CRUST_CELLS=Math.max(30,Math.min(400,Math.round(CRUST_CELLS/5)*5));CRUST_CORES=Math.max(1,Math.min(10,CRUST_CORES));CRUST_MODE=Math.max(0,Math.min(2,Math.round(CRUST_MODE)||0));CRUST_SHAPE=Math.max(0,Math.min(100,Math.round(CRUST_SHAPE/5)*5));optDefs.forEach(function(d){syncOpt(d[0],d[0]==='crustCells'?CRUST_CELLS:d[0]==='crustCores'?CRUST_CORES:d[0]==='crustMode'?CRUST_MODE:d[0]==='crustShape'?CRUST_SHAPE:G[d[0]])});lv.value=level;lvn.textContent=level+'단계 · '+(10*level*level+2).toLocaleString('ko-KR')+'개'}catch(e){console.warn('[hp L4077]',e)}}
++
++
++
++  // game data: one column per attribute, neighbours as index lists, rivers as corner chains
++
++  document.getElementById('seednum').addEventListener('click',function(){var r=prompt('맵 번호를 입력하세요 (숫자)',seed);if(r===null)return;var n=parseInt(r,10);if(isNaN(n))return;seed=Math.abs(n);markPending()});
++    var pb=document.getElementById('pent');
++  pb.addEventListener('click',function(){UI.showPent=!UI.showPent;pb.classList.toggle('on',UI.showPent);build()});
++  function tg(id,fn){var b=document.getElementById(id);b.addEventListener('click',function(){fn();b.classList.toggle('on');if(id==='ero'||id==='jit')markPending();else build()})}
++  document.getElementById('genb').addEventListener('click',function(){build()});
++  function flip(id,fn){var b=document.getElementById(id);b.addEventListener('click',function(){fn();b.classList.toggle('on')})}
++  function riverVisible(){return makeViewState().river}
++  var VB=['terr','plate','plateType','crust','belt','heat','temp','stress','wet','rain','wind','bio','cur'];
++  function setView(k,env){UI.view=k;UI.env=(k==='bio'&&env)||null;
++    TXU.uOn.value=txOn(UI)?1:0;VB.forEach(function(x){document.getElementById(x).classList.toggle('on',x===k&&!UI.env)});if(window.__envSync)window.__envSync();updNames();
++    if(animating)return;if(SCR&&SCR.carve===riverVisible()&&k!=='wind'&&k!=='cur'&&!hasVec&&globe.children.length){var vs=makeViewState(),L=recolor(vs);if(BL){BL.material.opacity=(k==='plate'||k==='crust')? __C[1977]: __C[1978];BL.visible=UI.showBord||k==='crust'}if(CBL)CBL.visible=k==='crust';setInfo(vs,L.info,{seed:seed,level:level});drawMap()}else build()}
++  VB.forEach(function(k){document.getElementById(k).addEventListener('click',function(){setView(k)})});
++  flip('riv',function(){UI.showRiv=!UI.showRiv;if(!animating&&SCR)build()});
++  flip('flow',function(){UI.showFlow=!UI.showFlow;if(UI.showFlow&&riverVisible()&&!AM&&SCR)build();if(AM)AM.visible=UI.showFlow&&riverVisible()&&UI.view!=='bio'});
++  flip('infob',function(){UI.showInfo=!UI.showInfo;var q=document.getElementById('infoq');document.getElementById('info').style.display=UI.showInfo?'':'none';q.style.opacity=UI.showInfo?'':'.45';q.setAttribute('aria-pressed',UI.showInfo)});
++  // one-tap copy of the same switch, always visible next to the settings button
++  document.getElementById('infoq').addEventListener('click',function(){document.getElementById('infob').click();this.setAttribute('aria-pressed',UI.showInfo);this.style.opacity=UI.showInfo?'':'.45'});
++  flip('lat',function(){latG.visible=!latG.visible});
++  flip('grid',function(){UI.showGrid=!UI.showGrid;if(GL)GL.visible=UI.showGrid});
++  flip('bord',function(){UI.showBord=!UI.showBord;if(BL)BL.visible=UI.showBord||UI.view==='crust'});
++  tg('rel',function(){UI.relief=!UI.relief});tg('jit',function(){jit=!jit});tg('ero',function(){erode=!erode});
++  (function(){var opts=document.getElementById('opts'),fold=document.getElementById('fold');
++    fold.addEventListener('click',function(){var hidden=!opts.hidden;opts.hidden=hidden;opts.classList.toggle('hide',hidden);
++      fold.setAttribute('aria-expanded',hidden?'false':'true');
++      fold.setAttribute('aria-label',hidden?'옵션 열기':'옵션 접기');
++      fold.textContent=hidden?'▸':'▾';
++      requestAnimationFrame(resize);
++    });
++  })();
++
++  (function(){var bar=document.getElementById('bar'),adv=document.getElementById('advb'),info=document.getElementById('info'),sel=document.getElementById('sel'),stage=document.getElementById('stage'),q=0;
++    adv.addEventListener('click',function(){var o=bar.classList.toggle('advon');adv.classList.toggle('on',o);adv.setAttribute('aria-expanded',o?'true':'false')});
++    info.addEventListener('pointerdown',function(e){if(e.target.closest('.rg'))e.stopPropagation()});
++    info.addEventListener('click',function(e){var g=e.target.closest('.rg');if(g){rgOpen=!rgOpen;g.classList.toggle('open',rgOpen)}});
++    sel.addEventListener('pointerdown',function(e){e.stopPropagation()});
++    sel.addEventListener('click',function(e){if(e.target.closest('#selx'))clearSel()});
++    if(window.ResizeObserver)new ResizeObserver(function(){cancelAnimationFrame(q);q=requestAnimationFrame(resize)}).observe(stage);
++  })();
++
++
++  function resize(){if(mapOpen)drawMap();var w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=cam.aspect<1?2*Math.atan(Math.tan(20*Math.PI/180)/cam.aspect)*180/Math.PI:40;cam.updateProjectionMatrix()}
++
++  // ---------- flat map: Mollweide ellipse, drawn in its own card; the globe keeps running underneath ----------
++  var mapOpen=false,mapC=document.getElementById('mapc'),mapM=document.getElementById('mapm'),mapB=document.getElementById('mapbox'),mW=300,mH=150,mD=1,TH=null;
++  function thTable(){var e=window.__hpE,p=e.th_table();TH=new Float32Array(e.memory.buffer,p,2049).slice()}
++  function moll(lon,lat){if(!TH)thTable();var u=(lat+Math.PI/2)/Math.PI*2048,j=Math.max(0,Math.min(2047,Math.floor(u))),th=TH[j]+(TH[j+1]-TH[j])*(u-j),R=mW/(4*Math.SQRT2);
++    return [mW/2+2*Math.SQRT2/Math.PI*R*lon*Math.cos(th),mH/2-Math.SQRT2*R*Math.sin(th)]}
++  function placeMap(){var big=mapB.classList.contains('big');mW=Math.round(Math.max(190,Math.min(760,stage.clientWidth-28)*(big?1:.55)));mH=Math.round(mW/2);mD=Math.min(devicePixelRatio||1,2);if(aiW){mW=aiW;mH=aiW/2;mD=1}
++    [mapC,mapM].forEach(function(c){c.style.width=mW+'px';c.style.height=mH+'px';c.width=Math.round(mW*mD);c.height=Math.round(mH*mD)});
++    stage.style.setProperty('--mt',(mH+46)+'px')}
++
++  function mapShadeOn(vs){return vs.view==='terr'||vs.view==='crust'||vs.view==='belt'}
++  // The map is rendered per pixel: inverse Mollweide -> point on the sphere -> two nearest tiles (position wobbled by noise so the hex grid
++  // disappears), colours blended softly inside a land mass or inside the sea, hard at the shore. Land gets a soft relief shading.
++  // river curves for the painted globe and the flat map: points from Rust, strokes on the canvas
++  function strokeMapRivers(g,wScale,project){
++    var M=planetService.getMapRivers(planetService.getWorldId(),wScale,UI.view==='bio'),at=0;
++    if(!M)return;var R=M.points;
++    M.lengths.forEach(function(end){var k,prevLon=null,prevXY=null;
++      for(k=0;k<end;k++,at+=3){var lo=R[at],xy=project(lo,R[at+1]);
++        if(prevXY&&Math.abs(lo-prevLon)<Math.PI){g.lineWidth=R[at+2];g.beginPath();g.moveTo(prevXY[0],prevXY[1]);g.lineTo(xy[0],xy[1]);g.stroke()}
++        prevLon=lo;prevXY=xy}})}
++  function mapImage(RS,eq){
++    var W=eq?eq:Math.round(mW*RS),Hh=eq?eq/2:Math.round(mH*RS),vs=makeViewState(),rgba=planetService.renderMap(planetService.getWorldId(),{width:W,height:Hh,equirect:!!eq,shade:mapShadeOn(vs),view:vs});
++    var cv=document.createElement('canvas');cv.width=W;cv.height=Hh;var oc=cv.getContext('2d'),img=oc.createImageData(W,Hh);
++    img.data.set(rgba);oc.putImageData(img,0,0);
++    return cv}
++  var paintOn=false,paintMesh=null;
++  function paintSync(){if(!SCR||animating)return;
++    if(paintMesh){globe.remove(paintMesh);paintMesh.material.map.dispose();paintMesh.material.dispose();paintMesh.geometry.dispose();paintMesh=null}
++    globe.children.forEach(function(o){if(o.userData.paintHid){o.visible=true;o.userData.paintHid=false}});
++    if(!paintOn)return;
++    var S=planetService.getWorldSnapshot(planetService.getWorldId()),W=2048,PI=Math.PI,cv=mapImage(1,W),g=cv.getContext('2d');
++    if(riverVisible()&&S.rivers.length){g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgb(36,86,132)';g.globalAlpha=.88;
++      strokeMapRivers(g,W/1400,function(lo,la){return [(lo+PI)/(2*PI)*W,(.5-la/PI)*W/2]});
++      g.globalAlpha=1}
++    var tx=new THREE.CanvasTexture(cv);tx.anisotropy=4;
++    globe.children.forEach(function(o){if(o.visible){o.visible=false;o.userData.paintHid=true}});
++    paintMesh=new THREE.Mesh(new THREE.SphereGeometry(1.012,192,96),new THREE.MeshLambertMaterial({map:tx}));globe.add(paintMesh)}
++  function paintLater(){if(paintOn)setTimeout(paintSync,30)}
++  document.getElementById('paint').addEventListener('click',function(){paintOn=!paintOn;this.classList.toggle('on',paintOn);paintSync()});
++  function drawMap(){if(!mapOpen||!SCR||animating)return;
++    placeMap();var ctx=mapC.getContext('2d'),S=planetService.getWorldSnapshot(planetService.getWorldId()),PI=Math.PI,k;
++    ctx.setTransform(mD,0,0,mD,0,0);ctx.clearRect(0,0,mW,mH);
++    ctx.save();ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2,mH/2,0,0,2*PI);ctx.clip();
++    ctx.fillStyle='#0a1218';ctx.fillRect(0,0,mW,mH);
++    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
++    ctx.drawImage(mapImage(S.kind.length>30000?1:Math.min(mD,1.5)),0,0,mW,mH);
++    // soft vignette so the ellipse reads as a sphere laid flat
++    if(!aiW){ctx.save();ctx.translate(mW/2,mH/2);ctx.scale(1,mH/mW);var gr=ctx.createRadialGradient(0,0,mW*.28,0,0,mW/2);gr.addColorStop(0,'rgba(0,10,20,0)');gr.addColorStop(1,'rgba(0,10,20,.34)');ctx.fillStyle=gr;ctx.fillRect(-mW/2,-mW/2,mW,mW);ctx.restore()}
++    if(riverVisible()&&S.rivers.length){var rl=document.createElement('canvas');rl.width=mapC.width;rl.height=mapC.height;var rc2=rl.getContext('2d');
++      rc2.setTransform(mD,0,0,mD,0,0);rc2.lineCap='round';rc2.lineJoin='round';rc2.strokeStyle='rgb(36,86,132)';
++      strokeMapRivers(rc2,mW/700,moll);
++      ctx.globalAlpha=.88;ctx.drawImage(rl,0,0,mW,mH);ctx.globalAlpha=1}
++    if(latG.visible){var LD=[],a2,p3,p4;for(a2=-75;a2<=75;a2+=15)LD.push([a2,'#ffffff',a2===0?.9:(a2%30===0?.5:.25)]);
++      LD.push([23.44,'#ffc857',.8],[-23.44,'#ffc857',.8],[66.56,'#8fd3ff',.85],[-66.56,'#8fd3ff',.85]);
++      ctx.lineWidth=1;LD.forEach(function(d){p3=moll(-PI,d[0]*PI/180);p4=moll(PI,d[0]*PI/180);ctx.globalAlpha=d[2];ctx.strokeStyle=d[1];ctx.beginPath();ctx.moveTo(p3[0],p3[1]);ctx.lineTo(p4[0],p4[1]);ctx.stroke()});
++      ctx.globalAlpha=.16;ctx.strokeStyle='#ffffff';for(a2=-150;a2<=150;a2+=30){ctx.beginPath();for(k=-90;k<=90;k+=3){p3=moll(a2*PI/180,k*PI/180);if(k>-90)ctx.lineTo(p3[0],p3[1]);else ctx.moveTo(p3[0],p3[1])}ctx.stroke()}
++      ctx.globalAlpha=1}
++    if(UI.showNames&&S.sinfo){ctx.font='italic 600 '+Math.max(9,Math.round(mW/62))+'px Georgia,serif';if('letterSpacing' in ctx)ctx.letterSpacing='1px';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.lineJoin='round';
++      (UI.showNames?S.sinfo.slice(0,24).concat(S.linfo):S.sinfo.slice(0,24)).forEach(function(q){var c=q.pos,pp=moll(Math.atan2(-c[2],c[0]),Math.asin(c[1]));ctx.strokeStyle='rgba(5,20,40,.55)';ctx.strokeText(q.name,pp[0],pp[1]);ctx.fillStyle='rgba(235,245,255,.92)';ctx.fillText(q.name,pp[0],pp[1])});
++      if('letterSpacing' in ctx)ctx.letterSpacing='0px'}
++
++    ctx.restore();ctx.strokeStyle='rgba(150,165,175,.7)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2-.5,mH/2-.5,0,0,2*PI);ctx.stroke();
++    drawMarker()}
++  // yellow outline = the part of the planet the globe is showing right now, dot = centre of the view
++  function drawMarker(){if(!SCR)return;var ctx=mapM.getContext('2d'),PI=Math.PI,q=globe.quaternion.clone().conjugate(),f=new THREE.Vector3(0,0,1).applyQuaternion(q),
++      rho=Math.acos(Math.min(1,1/dist)),ax=Math.abs(f.y)<.9?[0,1,0]:[1,0,0],a=[ax[1]*f.z-ax[2]*f.y,ax[2]*f.x-ax[0]*f.z,ax[0]*f.y-ax[1]*f.x],la=Math.hypot(a[0],a[1],a[2]),k;
++    a=[a[0]/la,a[1]/la,a[2]/la];var b=[f.y*a[2]-f.z*a[1],f.z*a[0]-f.x*a[2],f.x*a[1]-f.y*a[0]];
++    ctx.setTransform(mD,0,0,mD,0,0);ctx.clearRect(0,0,mW,mH);ctx.save();ctx.beginPath();ctx.ellipse(mW/2,mH/2,mW/2,mH/2,0,0,2*PI);ctx.clip();
++    ctx.strokeStyle='#ffd23f';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.beginPath();var pl=null,cr=Math.cos(rho),sr=Math.sin(rho);
++    for(k=0;k<=96;k++){var t=k/96*2*PI,c=Math.cos(t)*sr,s2=Math.sin(t)*sr,x=f.x*cr+a[0]*c+b[0]*s2,y=f.y*cr+a[1]*c+b[1]*s2,z=f.z*cr+a[2]*c+b[2]*s2,lo=Math.atan2(-z,x),pt=moll(lo,Math.asin(Math.max(-1,Math.min(1,y))));
++      if(pl===null||Math.abs(lo-pl)>PI)ctx.moveTo(pt[0],pt[1]);else ctx.lineTo(pt[0],pt[1]);pl=lo}
++    ctx.stroke();ctx.setLineDash([]);var cp=moll(Math.atan2(-f.z,f.x),Math.asin(Math.max(-1,Math.min(1,f.y))));
++    ctx.fillStyle='#ffd23f';ctx.strokeStyle='#000';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cp[0],cp[1],4,0,2*PI);ctx.fill();ctx.stroke();ctx.restore()}
++  function setMap(on){mapOpen=on;mapB.style.display=on?'block':'none';stage.classList.toggle('mapon',on);document.getElementById('map').classList.toggle('on',on);
++    if(on){placeMap();drawMap()}else stage.style.removeProperty('--mt')}
++  var rtok=0;
++  function rotateTo(rx,ry){auto=false;vx=vy=0;var r0=globe.rotation.x,y0=globe.rotation.y,dy=((ry-y0+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,t0=performance.now(),id=++rtok,tx=clampX(rx);
++    (function st(){if(id!==rtok||drag)return;var u=Math.min(1,(performance.now()-t0)/800),e=u< __C[2005]?2*u*u:1-Math.pow(-2*u+2,2)/2;globe.rotation.x=r0+(tx-r0)*e;globe.rotation.y=y0+dy*e;if(u<1)requestAnimationFrame(st)})()}
++  // ---------- AI capture: hpAIShot({view,width,lat,names}) -> Promise<PNG data URL> ----------
++  var aiW=0,aiBusy=Promise.resolve();
++  function aiIdle(){return new Promise(function(ok){(function f(){if(SCR&&!animating)ok();else setTimeout(f,100)})()})}
++  function aiView(){return VB.filter(function(x){return document.getElementById(x).classList.contains('on')})[0]||'terr'}
++  window.hpAIShot=function(o){o=o||{};var job=aiBusy.then(aiIdle).then(function(){
++    var view=o.view||'terr',prevEnv=UI.env,prev=aiView(),open=mapOpen,lat0=latG.visible,nm=UI.showNames;
++    if(VB.indexOf(view)<0)throw new Error('view: '+VB.join(','));
++    setView(view);
++    return aiIdle().then(function(){try{
++      aiW=o.width||1600;latG.visible=o.lat!==false;UI.showNames=!!o.names;if(!open)setMap(true);else drawMap();
++      var c=document.createElement('canvas'),P=56,x,p;c.width=aiW+P*2;c.height=aiW/2+P;x=c.getContext('2d');
++      x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.drawImage(mapC,P,P);
++      x.fillStyle='#fff';x.font='22px sans-serif';x.textBaseline='middle';
++      x.fillText('view='+view+'  seed='+seed+'  level='+level+'  sea='+Math.round(G.sea*100)+'%  Mollweide',P,P/2);
++      x.font='16px sans-serif';x.textAlign='right';
++      if(latG.visible)[60,30,0,-30,-60].forEach(function(a){p=moll(-Math.PI,a*Math.PI/180);x.fillText(a+'°',P+p[0]-6,P+p[1])});
++      return c.toDataURL('image/png')
++    }finally{aiW=0;latG.visible=lat0;UI.showNames=nm;setMap(open);setView(prev,prevEnv)}})});
++    aiBusy=job.catch(function(){});return job};
++  mapC.addEventListener('click',function(e){var r=mapC.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*mW,y=(e.clientY-r.top)/r.height*mH,u=(x-mW/2)/(mW/2),yy=(mH/2-y)/(mH/2);
++    if(Math.abs(yy)>=1)return;var th=Math.asin(yy),lat=Math.asin((2*th+Math.sin(2*th))/Math.PI),lon=Math.PI*u/Math.cos(th);if(Math.abs(lon)>Math.PI)return;
++    var px=Math.cos(lat)*Math.cos(lon),py=Math.sin(lat),pz=-Math.cos(lat)*Math.sin(lon),h=Math.hypot(px,pz);rotateTo(Math.atan2(py,h),Math.atan2(-px,pz))});
++
++  document.getElementById('map').addEventListener('click',function(){setMap(!mapOpen)});
++  document.getElementById('mapx').addEventListener('click',function(){setMap(false)});
++  addEventListener('keydown',function(e){if(e.target.closest&&e.target.closest('input,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;var k=e.key,s= __C[2006]*Math.min(1,(dist-1)/ __C[2007]);
++    if(k==='ArrowLeft')globe.rotation.y-=s;else if(k==='ArrowRight')globe.rotation.y+=s;else if(k==='ArrowUp')globe.rotation.x=clampX(globe.rotation.x-s);else if(k==='ArrowDown')globe.rotation.x=clampX(globe.rotation.x+s);
++    else if(k==='+'||k==='=')setAlt((dist-1)/ __C[2008]);else if(k==='-'||k==='_')setAlt((dist-1)* __C[2009]);
++    else if(/^[1-9]$/.test(k))setView(PIPE[+k-1]);else if(k==='m'||k==='M')setMap(!mapOpen);else if(k==='n'||k==='N')document.getElementById('seed').click();else if(k==='Escape')clearSel();else return;
++    auto=false;vx=vy=0;e.preventDefault()});
++  stage.addEventListener('dblclick',function(){if(selI>=0&&SCR){var p=planetService.getTilePosition(SCR.worldId,selI);rotateTo(Math.atan2(p[1],Math.hypot(p[0],p[2])),Math.atan2(-p[0],p[2]))}});
++  addEventListener('hashchange',function(){var k=hashStr();applyHash();if(hashStr()!==k)build()});
++  applyHash();
++  var lastSig='',wake=0;['pointerdown','pointerup','click','keydown','wheel','resize','hashchange'].forEach(function(t){addEventListener(t,function(){wake=performance.now()},true)});
++  addEventListener('resize',resize);resize();build();
++  (function loop(){if(introT){var u=Math.min(1,(performance.now()-introT)/2800);cz=dist*(1+ __C[2010]*Math.pow(1-u,3));if(u>=1){introT=0;cz=dist}}
++    if(boost> __C[2011]&&!drag){globe.rotation.y+=boost*Math.min(1,(dist-1)/ __C[2012]);boost*= __C[2013]}
++    if(auto&&!drag&&!pcount())globe.rotation.y+= __C[2014]*Math.min(1,(dist-1)/ __C[2015]);
++    if(!drag&&!pcount()&&Math.abs(vx)+Math.abs(vy)> __C[2016]){globe.rotation.y+=vx;globe.rotation.x=clampX(globe.rotation.x+vy);vx*= __C[2017];vy*= __C[2018]}
++    (function(){var z=Math.max( __C[2019],dist- __C[2020])/ __C[2021],g=seaG.children.concat(latG.children,resG.children),q;for(q=0;q<g.length;q++){var u=g[q].userData;if(u.bw)g[q].scale.set(u.bw*z,u.bh*z,1)}})();latG.rotation.set(globe.rotation.x,globe.rotation.y,globe.rotation.z);seaG.rotation.set(globe.rotation.x,globe.rotation.y,globe.rotation.z);resG.rotation.set(globe.rotation.x,globe.rotation.y,globe.rotation.z);cz+=(dist-cz)* __C[2022];applyCam();var nn=Math.max( __C[2023],Math.min( __C[2024], __C[2025]*(Math.hypot(cam.position.y,cam.position.z)- __C[2026])));if(Math.abs(nn-cam.near)>cam.near* __C[2027]){cam.near=nn;cam.updateProjectionMatrix()}if(stars)stars.rotation.set(globe.rotation.x* __C[2028],globe.rotation.y* __C[2029],0);var sg=globe.rotation.x.toFixed(5)+','+globe.rotation.y.toFixed(5)+','+cz.toFixed(4)+','+tiltNow.toFixed(3);window.__rsWake=function(){lastSig=''};if(sg!==lastSig||performance.now()-wake<1200){lastSig=sg;if(mapOpen)drawMarker();if(!glLost)try{scene.updateMatrixWorld();cam.updateMatrixWorld();window.__rsDraw&&window.__rsDraw(cam,globe,renderer,scene)}catch(e){showDiagnostic('renderer.render',e);return}}requestAnimationFrame(loop)})();
++  }
++  window.__hpThreeLoadAttempts=[];
++  Promise.resolve(window.__hpRustReady).then(function(){try{initApp()}catch(e){showDiagnostic('initApp exception',e)}});
++}
+diff --git a/js/app/parts.json b/js/app/parts.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..503f027e215cb0434ff5b0b6c23d6e021d6156b0
+--- /dev/null
++++ b/js/app/parts.json
+@@ -0,0 +1,19 @@
++[
++  "01-boot",
++  "02-mesh-color",
++  "03-view-layers",
++  "04-biome-climate",
++  "05-regions-tectonics",
++  "06-plates-hydrology",
++  "07-temperature",
++  "08-scene-rivers",
++  "09-gamedata-wind-channels",
++  "09b-generate",
++  "09c-channels",
++  "09d-planet-service",
++  "10-textures-plots",
++  "10b-paint",
++  "11-input-picking",
++  "12-flatmap",
++  "13-ai-capture"
++]
+diff --git a/tools/build-app.js b/tools/build-app.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5e0b21030e3a8f366ca94a1df4a3f77c8772707
+--- /dev/null
++++ b/tools/build-app.js
+@@ -0,0 +1,37 @@
++const fs = require('fs');
++const path = require('path');
++
++const root = path.join(__dirname, '..');
++const parts = JSON.parse(fs.readFileSync(path.join(root, 'js/app/parts.json'), 'utf8'));
++const source = parts.map(name => fs.readFileSync(path.join(root, `js/app/${name}.js`), 'utf8')).join('');
++const marker = '\n\n(function(){\n  function initApp(){';
++if (!source.includes(marker) || !source.trimEnd().endsWith('})();')) {
++  throw new Error('app fragments no longer match the expected module wrapper');
++}
++
++const body = source
++  .replace(marker, '\n\nexport function startApp(){\n  installAppDiagnostics();\n  function initApp(){')
++  .replace(/^[ \t]+$/gm, '');
++const closing = body.lastIndexOf('\n})();');
++const output = '// Generated by node tools/build-app.js. Do not edit directly.\n'
++  + "import { installAppDiagnostics, showDiagnostic } from './diagnostics.js';\n"
++  + "import { hex, hslRgb, mx, ss, mulberry, plateCol } from './color-math.js';\n\n"
++  + body.slice(0, closing)
++  + '\n}\n';
++const target = path.join(root, 'js/app/app-core.js');
++
++if (process.argv.includes('--check')) {
++  const entry = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
++  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
++  if (!/import\s+\{\s*startApp\s*\}\s+from\s+['"]\.\/app\/app-core\.js['"]/.test(entry)
++      || /\bXMLHttpRequest\b/.test(entry)
++      || !/<script\s+type="module"\s+src="js\/app\.js"><\/script>/.test(html)) {
++    throw new Error('app entry must be an ESM script importing startApp without runtime XHR');
++  }
++  if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== output) {
++    console.error('js/app/app-core.js is stale; run node tools/build-app.js');
++    process.exitCode = 1;
++  }
++} else {
++  fs.writeFileSync(target, output);
++}
+diff --git a/tools/gen-node.js b/tools/gen-node.js
+index a9db0f132cfe4bb5e1856c9fb29763bca198413b..284723a5c8e8a4d54b6e52e8df3fda56fe125149 100644
+--- a/tools/gen-node.js
++++ b/tools/gen-node.js
+@@ -8,9 +8,13 @@ vm.runInContext("(function(){var s=12345;Math.random=function(){return(s=(s*1680
+ if(process.env.HP_HOOK)require(require('path').resolve(process.env.HP_HOOK))(c,WA);
+ const html=fs.readFileSync(dir+'/index.html','utf8');
+ const src=[...html.matchAll(/<script[^>]*src="([^"?]+)/g)].map(m=>m[1]).filter(s=>!/ui\//.test(s));
+-const parts=JSON.parse(fs.readFileSync(dir+'/js/app.js','utf8').match(/parts=(\[[^\]]+\])/)[1]);
++const parts=JSON.parse(fs.readFileSync(dir+'/js/app/parts.json','utf8'));
+ const t0=performance.now();let cur;
+-try{for(const s of src){cur=s;const code=s==='js/app.js'?parts.map(n=>fs.readFileSync(`${dir}/js/app/${n}.js`,'utf8')).join('').replace('var W=generateWorld(cfg);','var W=generateWorld(cfg);window.__T=W.T;window.__ev=function(c){return eval(c)};window.__rl=function(T,i){return riverText(T,i,readRiver(T,i))};'):fs.readFileSync(dir+'/'+s,'utf8');vm.runInContext(code,c,{filename:s})}}catch(e){console.log('stop at',cur,String(e.stack).slice(0,600))}
++try{for(const s of src){cur=s;const code=s==='js/app.js'?
++  fs.readFileSync(`${dir}/js/app/diagnostics.js`,'utf8').replace(/export function /g,'function ')
++  +fs.readFileSync(`${dir}/js/app/color-math.js`,'utf8').replace(/export function /g,'function ')
++  +parts.map(n=>fs.readFileSync(`${dir}/js/app/${n}.js`,'utf8')).join('').replace('var W=generateWorld(cfg);','var W=generateWorld(cfg);window.__T=W.T;window.__ev=function(c){return eval(c)};window.__rl=function(T,i){return riverText(T,i,readRiver(T,i))};'):
++  fs.readFileSync(dir+'/'+s,'utf8');vm.runInContext(code,c,{filename:s})}}catch(e){console.log('stop at',cur,String(e.stack).slice(0,600))}
+ process.on('exit',()=>{
+ console.log('total',(performance.now()-t0).toFixed(0),'ms; wasm',Object.values(T).reduce((a,b)=>a+b,0).toFixed(0));
+ const S=c.__hpStat;console.log(S?'hash '+require('crypto').createHash('md5').update(Buffer.from(S.ht.buffer,S.ht.byteOffset,S.ht.byteLength)).update(Buffer.from(S.st.buffer,S.st.byteOffset,S.st.byteLength)).update(Buffer.from(S.ob.buffer,S.ob.byteOffset,S.ob.byteLength)).update(String(S.sea)).digest('hex'):'생성 실패');
+diff --git a/tools/test.js b/tools/test.js
+index be6993149c642cb61b9f08813bfc476404ff901f..7c9331c7bb0b0b60fe088383cfb3b10990fde005 100644
+--- a/tools/test.js
++++ b/tools/test.js
+@@ -4,8 +4,8 @@
+ const fs=require('fs'),path=require('path'),{spawnSync}=require('child_process');
+ const root=path.join(__dirname,'..');
+ const run=args=>{const r=spawnSync(process.execPath,args,{cwd:root,encoding:'utf8',maxBuffer:1<<26});return {ok:r.status===0,out:(r.stdout||'')+(r.stderr||'')}};
+-const check=name=>()=>run([path.join('tools','check-'+name+'.js')]);
+-const EXTRA=['config','contracts','mesh','pick-map','view','scenarios'];
++const check=name=>()=>run(name==='app'?[path.join('tools','build-app.js'),'--check']:[path.join('tools','check-'+name+'.js')]);
++const EXTRA=['config','contracts','mesh','pick-map','view','scenarios','app'];
+ const TESTS={
+   hash(){   // gen-node 는 비교를 하지 않고 실패해도 0 으로 끝나므로 여기서 baseline.txt 와 대조
+     const r=run([path.join('tools','gen-node.js'),'.']),have=r.out.split('\n').map(s=>s.trim());

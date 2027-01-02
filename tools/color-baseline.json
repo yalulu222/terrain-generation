@@ -1,5 +1,5 @@
 {
- "capturedAt": "2027-01-01T04:21:17.263Z",
+ "capturedAt": "2027-01-02T01:15:38.518Z",
  "extraction": {
   "raw": "색 계산 WASM 함수가 반환한 직후 복사 (build: planet hp_vert_colors, recolor: extra paint)",
   "gpu": "setView/buildNow 가 끝난 직후 window.__rsGeo.c (테두리 혼합까지 적용, 렌더러 업로드 원본)"
@@ -17,12 +17,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "7f32c41a0bf83d9d17ae1d979b60d0debb069581ae19b347231779d583ed56e8"
+    "sha256": "8d24406364f387761512c3b233f4f8245fea36f5eb29ba5719f8c03ee20e81fe"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "a64654259d61123bc28e3e62ece9d218b59523b53ed3712e2471c1fd8f8ec217"
+    "sha256": "b739e9c163d171b539e699664d9e7fa8d6af30da1b6450eef71e06b9b1bc427c"
    }
   },
   "기온:첫방문": {
@@ -30,12 +30,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "a9c93a93ae8ade9c498a699b89f0c9048b60cb2110d11a1458e9d729cf4b65f7"
+    "sha256": "ec737c96cf127c5478583d9193295fe1a81effd3be7512df725ee0deed57b8d2"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "87f10171d1154230f998cd95404f21402145e73d33574979aa84c26d5508bbb6"
+    "sha256": "7f1e09e5b2b766587fb122870af7a34abd890448dc0026e3f16547d58c34cdf3"
    }
   },
   "기본:기온후": {
@@ -43,12 +43,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "7f32c41a0bf83d9d17ae1d979b60d0debb069581ae19b347231779d583ed56e8"
+    "sha256": "8d24406364f387761512c3b233f4f8245fea36f5eb29ba5719f8c03ee20e81fe"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "a64654259d61123bc28e3e62ece9d218b59523b53ed3712e2471c1fd8f8ec217"
+    "sha256": "b739e9c163d171b539e699664d9e7fa8d6af30da1b6450eef71e06b9b1bc427c"
    }
   },
   "기온:재방문": {
@@ -56,12 +56,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "a9c93a93ae8ade9c498a699b89f0c9048b60cb2110d11a1458e9d729cf4b65f7"
+    "sha256": "ec737c96cf127c5478583d9193295fe1a81effd3be7512df725ee0deed57b8d2"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "87f10171d1154230f998cd95404f21402145e73d33574979aa84c26d5508bbb6"
+    "sha256": "7f1e09e5b2b766587fb122870af7a34abd890448dc0026e3f16547d58c34cdf3"
    }
   },
   "수증기:첫방문": {
@@ -82,12 +82,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "7f32c41a0bf83d9d17ae1d979b60d0debb069581ae19b347231779d583ed56e8"
+    "sha256": "8d24406364f387761512c3b233f4f8245fea36f5eb29ba5719f8c03ee20e81fe"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "a64654259d61123bc28e3e62ece9d218b59523b53ed3712e2471c1fd8f8ec217"
+    "sha256": "b739e9c163d171b539e699664d9e7fa8d6af30da1b6450eef71e06b9b1bc427c"
    }
   },
   "수증기:재방문": {
@@ -121,12 +121,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "7f32c41a0bf83d9d17ae1d979b60d0debb069581ae19b347231779d583ed56e8"
+    "sha256": "8d24406364f387761512c3b233f4f8245fea36f5eb29ba5719f8c03ee20e81fe"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "a64654259d61123bc28e3e62ece9d218b59523b53ed3712e2471c1fd8f8ec217"
+    "sha256": "b739e9c163d171b539e699664d9e7fa8d6af30da1b6450eef71e06b9b1bc427c"
    }
   },
   "강수:재방문": {
@@ -160,12 +160,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "7f32c41a0bf83d9d17ae1d979b60d0debb069581ae19b347231779d583ed56e8"
+    "sha256": "8d24406364f387761512c3b233f4f8245fea36f5eb29ba5719f8c03ee20e81fe"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "a64654259d61123bc28e3e62ece9d218b59523b53ed3712e2471c1fd8f8ec217"
+    "sha256": "b739e9c163d171b539e699664d9e7fa8d6af30da1b6450eef71e06b9b1bc427c"
    }
   },
   "해류:재방문": {
@@ -186,12 +186,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "a9c93a93ae8ade9c498a699b89f0c9048b60cb2110d11a1458e9d729cf4b65f7"
+    "sha256": "ec737c96cf127c5478583d9193295fe1a81effd3be7512df725ee0deed57b8d2"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "87f10171d1154230f998cd95404f21402145e73d33574979aa84c26d5508bbb6"
+    "sha256": "7f1e09e5b2b766587fb122870af7a34abd890448dc0026e3f16547d58c34cdf3"
    }
   },
   "연속2:수증기": {
@@ -225,12 +225,12 @@
    "raw": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "b62479f4876a71ba383742a997384eba184e9b4218d3558971f1426638c56609"
+    "sha256": "3282279710757f9fe377a15210fef2dbd709f81d4f3a51d4f9bd31068db5c18c"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "87f10171d1154230f998cd95404f21402145e73d33574979aa84c26d5508bbb6"
+    "sha256": "7f1e09e5b2b766587fb122870af7a34abd890448dc0026e3f16547d58c34cdf3"
    }
   },
   "연속5:수증기": {
@@ -247,12 +247,12 @@
    "raw": {
     "type": "Float64Array",
     "length": 1935366,
-    "sha256": "7f32c41a0bf83d9d17ae1d979b60d0debb069581ae19b347231779d583ed56e8"
+    "sha256": "8d24406364f387761512c3b233f4f8245fea36f5eb29ba5719f8c03ee20e81fe"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "a64654259d61123bc28e3e62ece9d218b59523b53ed3712e2471c1fd8f8ec217"
+    "sha256": "b739e9c163d171b539e699664d9e7fa8d6af30da1b6450eef71e06b9b1bc427c"
    }
   },
   "강끔1:기온": {
@@ -260,12 +260,12 @@
    "raw": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "b62479f4876a71ba383742a997384eba184e9b4218d3558971f1426638c56609"
+    "sha256": "3282279710757f9fe377a15210fef2dbd709f81d4f3a51d4f9bd31068db5c18c"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "87f10171d1154230f998cd95404f21402145e73d33574979aa84c26d5508bbb6"
+    "sha256": "7f1e09e5b2b766587fb122870af7a34abd890448dc0026e3f16547d58c34cdf3"
    }
   },
   "강끔2:수증기": {
@@ -299,12 +299,12 @@
    "raw": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "dcb1196f1e881cf53651d2678b68d27ae5f5c5569d5c9730115721934a9ce722"
+    "sha256": "d1a889e16b9687cc156896030b4921d12a7e99807e3f5e534f00068b63f6c7f6"
    },
    "gpu": {
     "type": "Uint8Array",
     "length": 1935366,
-    "sha256": "9e55ca7621f45c6d78db03574bdbf993622af3d497e3dbcfbe9413ecd9db6d3b"
+    "sha256": "962e1a78101d7659a359b32ed371dec6341c4c3e3bc38ed99b704a8af9cd1f06"
    }
   }
  }

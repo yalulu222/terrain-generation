@@ -369,8 +369,18 @@ pub(crate) unsafe extern "C" fn hp_coast_current(off:*const f64,adj:*const f64,v
  for i in 0..n{o[i]=9.0;o[n+i]=0.0;if sea[i]{ds[i]=0;q.push(i);}}
  let mut h=0;while h<q.len(){let x=q[h];h+=1;let d=ds[x];if d>=hm{continue}for &y in nb(x){let y=y as usize;if ds[y]<0{ds[y]=d+1;q.push(y);}}}
  let mut mark=vec![u32::MAX;n];let mut fr:Vec<u32>=Vec::with_capacity(n);let mut nf:Vec<u32>=Vec::with_capacity(n);
+ // 해류 영향은 이웃끼리 거의 같다. 서로 R칸 넘게 떨어진 표본 타일만 정확히 계산하고 나머지는 거리 가중 보간한다.
+ const R:usize=3;
+ let mut need=vec![false;n];let mut covered=vec![false;n];let mut samples:Vec<usize>=vec![];
  for i in 0..n{if !(kind[i]>1.0&&lk[i]==0.0){continue}let cd=ds[i];if cd<=0{continue}
-  o[i]=((cd as f64*p[2]/p[3]) as f32) as f64;if cd as usize>lim{continue}
+  o[i]=((cd as f64*p[2]/p[3]) as f32) as f64;if cd as usize<=lim{need[i]=true;}}
+ let mut seen=vec![usize::MAX;n];
+ // 반경 r 안의 타일을 (타일, 거리) 로 모은다
+ let mut around=|s:usize,r:usize,tag:usize,out:&mut Vec<(usize,usize)>|{out.clear();out.push((s,0));seen[s]=tag;let mut h=0;
+  while h<out.len(){let(x,d)=out[h];h+=1;if d==r{continue}for &y in nb(x){let y=y as usize;if seen[y]!=tag{seen[y]=tag;out.push((y,d+1));}}}};
+ let mut buf=vec![];
+ for i in 0..n{if need[i]&&!covered[i]{samples.push(i);around(i,R,samples.len(),&mut buf);for &(y,_)in &buf{covered[y]=true;}}}
+ for &i in &samples{
   let id=i as u32;let has=wd[4*i]!=0.0;let(wx,wy,wz)=(wd[4*i+1],wd[4*i+2],wd[4*i+3]);let wl=(wx*wx+wy*wy+wz*wz).sqrt();let(px,py,pz)=(v[3*i],v[3*i+1],v[3*i+2]);
   let(mut sa,mut sc,mut wa,mut wn)=(0.0f64,0.0f64,0.0f64,0.0f64);mark[i]=id;fr.clear();fr.push(id);let mut hop=0;
   while hop<lim&&!fr.is_empty(){nf.clear();
@@ -382,6 +392,10 @@ pub(crate) unsafe extern "C" fn hp_coast_current(off:*const f64,adj:*const f64,v
    std::mem::swap(&mut fr,&mut nf);hop+=1;}
   if sc!=0.0{o[n+i]=((p[5]*sa/sc*(1.0+p[6]*(if wn!=0.0{wa/wn}else{0.0})).max(0.15)) as f32) as f64;}
  }
+ let mut sum=vec![0.0f64;n];let mut wt=vec![0.0f64;n];
+ for(k,&i)in samples.iter().enumerate(){let val=o[n+i];around(i,2*R,samples.len()+1+k,&mut buf);
+  for &(y,d)in &buf{if need[y]{let w=(2*R+1-d) as f64;let w=w*w*w;sum[y]+=w*val;wt[y]+=w;}}}
+ for i in 0..n{if need[i]&&wt[i]>0.0{o[n+i]=((sum[i]/wt[i]) as f32) as f64;}}
 }
 pub(crate) unsafe extern "C" fn hp_wind_smooth(off:*const f64,adj:*const f64,w:*const f64,m_adj:usize,n:usize,out:*mut f64){
  use std::slice::from_raw_parts as sl;

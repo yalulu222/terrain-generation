@@ -6,6 +6,8 @@
 #[path="planet/erosion_rivers.rs"] mod erosion_rivers;
 #[path="planet/rain_names.rs"] mod rain_names;
 #[path="planet/river_graph_finish.rs"] mod river_graph_finish;
+#[path="planet/relief.rs"] mod relief;
+#[path="planet/constant_names.rs"] mod constant_names;
 #[path="planet/color_maps.rs"] mod color_maps;
 #[path="planet/plates_driver.rs"] mod plates_driver;
 #[path="planet/core_defs.rs"] mod core_defs;

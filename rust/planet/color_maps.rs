@@ -4,7 +4,8 @@ use crate::erosion_rivers::{hp_coast_current, rb_n};
 use crate::grid::{F, IN, V, build, fbm3, mark, vn};
 use crate::rain_names::{hp_plates_ptr};
 use crate::fire_biome::{hp_rg_floodplain};
-use crate::river_graph_finish::{NB, RS_OUT, STORE, STORE_SCRATCH, TILE, TS_OUT, hp_erosion_stage, hp_erosion_stage_ptr, hp_relief_stage, hp_relief_stage_ptr, hp_river_stage, hp_river_stage_ptr, hp_store_set, hp_tile_labels, hp_tile_stage, hp_tile_stage_ptr, hp_vent_marks, nb_f64};
+use crate::relief::{hp_relief_stage, hp_relief_stage_ptr};
+use crate::river_graph_finish::{NB, RS_OUT, STORE, STORE_SCRATCH, TILE, TS_OUT, hp_erosion_stage, hp_erosion_stage_ptr, hp_river_stage, hp_river_stage_ptr, hp_store_set, hp_tile_labels, hp_tile_stage, hp_tile_stage_ptr, hp_vent_marks, nb_f64};
 // ===== 색 눈금 보간 (기온·강수·습도·고도·응력) =====
 #[no_mangle] pub unsafe extern "C" fn hp_ramp(x:*const f64,n:usize,st:*const f64,m:usize,smooth:u32,out:*mut f64){
  let x=std::slice::from_raw_parts(x,n);let s=std::slice::from_raw_parts(st,4*m);let o=std::slice::from_raw_parts_mut(out,3*n);

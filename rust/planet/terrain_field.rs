@@ -1,40 +1,41 @@
 use crate::core_defs::{C, FieldWorld, Mulberry, b, fd_exp, fw, sst, take, v8_hypot3};
+use crate::constant_names as k;
 use crate::grid::{vn};
 
 pub(crate) fn wp(p: [f64; 3], s: u32) -> [f64; 3] {
     let (x, y, z) = (p[0], p[1], p[2]);
-    let a0 = x + C[927] * (vn(x * C[928] + 5.0, y * C[929], z * C[930], s) - C[931])
-        + C[932] * (vn(x * 8.0 + 13.0, y * 8.0 + 5.0, z * 8.0, s) - C[933]);
-    let a1 = y + C[934] * (vn(x * C[935], y * C[936] + 9.0, z * C[937], s) - C[938])
-        + C[939] * (vn(x * 8.0, y * 8.0 + 5.0, z * 8.0 + 9.0, s) - C[940]);
-    let a2 = z + C[941] * (vn(x * C[942], y * C[943], z * C[944] + 13.0, s) - C[945])
-        + C[946] * (vn(x * 8.0 + 5.0, y * 8.0, z * 8.0 + 5.0, s) - C[947]);
+    let a0 = x + C[k::WP_X_AMP] * (vn(x * C[k::WP_X_FX] + 5.0, y * C[k::WP_X_FY], z * C[k::WP_X_FZ], s) - C[k::WP_X_MID])
+        + C[k::WP_X_FINE_AMP] * (vn(x * 8.0 + 13.0, y * 8.0 + 5.0, z * 8.0, s) - C[k::WP_X_FINE_MID]);
+    let a1 = y + C[k::WP_Y_AMP] * (vn(x * C[k::WP_Y_FX], y * C[k::WP_Y_FY] + 9.0, z * C[k::WP_Y_FZ], s) - C[k::WP_Y_MID])
+        + C[k::WP_Y_FINE_AMP] * (vn(x * 8.0, y * 8.0 + 5.0, z * 8.0 + 9.0, s) - C[k::WP_Y_FINE_MID]);
+    let a2 = z + C[k::WP_Z_AMP] * (vn(x * C[k::WP_Z_FX], y * C[k::WP_Z_FY], z * C[k::WP_Z_FZ] + 13.0, s) - C[k::WP_Z_MID])
+        + C[k::WP_Z_FINE_AMP] * (vn(x * 8.0 + 5.0, y * 8.0, z * 8.0 + 5.0, s) - C[k::WP_Z_FINE_MID]);
     let l = v8_hypot3(a0, a1, a2);
     [a0 / l, a1 / l, a2 / l]
 }
 
 pub(crate) fn rg(p: [f64; 3], mut f: f64, s: u32) -> f64 {
     let mut sum = 0.0;
-    let mut a = C[948];
+    let mut a = C[k::RG_AMP0];
     for _ in 0..3 {
         let n = 1.0 - (2.0 * vn(p[0] * f, p[1] * f, p[2] * f, s) - 1.0).abs();
         sum += a * n * n;
-        a *= C[949];
+        a *= C[k::RG_FALLOFF];
         f *= 2.0;
     }
-    sum / C[950]
+    sum / C[k::RG_NORM]
 }
 
 #[inline] pub(crate) fn gs(x: f64) -> f64 { fd_exp(-x * x) }
 
 pub(crate) fn crust_z(q: [f64; 3], s: u32) -> f64 {
-    let a0 = q[0] + C[1040] * (vn(q[0] * C[1041] + 3.0, q[1] * C[1042], q[2] * C[1043], s) - C[1044]);
-    let a1 = q[1] + C[1045] * (vn(q[0] * C[1046], q[1] * C[1047] + 8.0, q[2] * C[1048], s) - C[1049]);
-    let a2 = q[2] + C[1050] * (vn(q[0] * C[1051], q[1] * C[1052], q[2] * C[1053] + 14.0, s) - C[1054]);
-    (C[1055] * vn(a0 * C[1056] + 1.0, a1 * C[1057], a2 * C[1058] + 2.0, s)
-        + C[1059] * vn(a0 * C[1060] + 5.0, a1 * C[1061], a2 * C[1062], s)
-        + C[1063] * vn(a0 * C[1064], a1 * C[1065] + 3.0, a2 * C[1066], s)
-        - C[1067]) / C[1068]
+    let a0 = q[0] + C[k::CZ_X_AMP] * (vn(q[0] * C[k::CZ_X_FX] + 3.0, q[1] * C[k::CZ_X_FY], q[2] * C[k::CZ_X_FZ], s) - C[k::CZ_X_MID]);
+    let a1 = q[1] + C[k::CZ_Y_AMP] * (vn(q[0] * C[k::CZ_Y_FX], q[1] * C[k::CZ_Y_FY] + 8.0, q[2] * C[k::CZ_Y_FZ], s) - C[k::CZ_Y_MID]);
+    let a2 = q[2] + C[k::CZ_Z_AMP] * (vn(q[0] * C[k::CZ_Z_FX], q[1] * C[k::CZ_Z_FY], q[2] * C[k::CZ_Z_FZ] + 14.0, s) - C[k::CZ_Z_MID]);
+    (C[k::CZ_O1_W] * vn(a0 * C[k::CZ_O1_FX] + 1.0, a1 * C[k::CZ_O1_FY], a2 * C[k::CZ_O1_FZ] + 2.0, s)
+        + C[k::CZ_O2_W] * vn(a0 * C[k::CZ_O2_FX] + 5.0, a1 * C[k::CZ_O2_FY], a2 * C[k::CZ_O2_FZ], s)
+        + C[k::CZ_O3_W] * vn(a0 * C[k::CZ_O3_FX], a1 * C[k::CZ_O3_FY] + 3.0, a2 * C[k::CZ_O3_FZ], s)
+        - C[k::CZ_MID]) / C[k::CZ_SCALE]
 }
 
 pub(crate) fn fbm_split3(x: f64, y: f64, z: f64, first_high: usize, s: u32) -> (f64, f64) {
@@ -68,11 +69,11 @@ pub(crate) struct Tec { pub(crate) q: [f64; 3], pub(crate) i: usize, pub(crate) 
 
 pub(crate) fn tec(w: &mut FieldWorld, p: [f64; 3], seed: u32, qopt: Option<[f64; 3]>) -> Tec {
     let q = match qopt { Some(v) => v, None => wp(p, seed) };
-    let cs = C[1034];
+    let cs = C[k::TEC_CELL];
     let ix = ((q[0] + 1.0) / cs).floor() as i64;
     let iy = ((q[1] + 1.0) / cs).floor() as i64;
     let iz = ((q[2] + 1.0) / cs).floor() as i64;
-    let r2 = C[1035];
+    let r2 = C[k::TEC_RADIUS_SQ];
     let np = w.np;
     let (mut nc, mut nbest, mut nbd) = (0usize, -1i64, 9.0f64);
     for x in ix - 1..=ix + 1 {
@@ -90,7 +91,7 @@ pub(crate) fn tec(w: &mut FieldWorld, p: [f64; 3], seed: u32, qopt: Option<[f64;
                     if d2 < nbd { nbd = d2; nbest = j as i64; }
                     if d2 < r2 && nc < 4096 {
                         w.cand[nc] = j;
-                        w.cw[nc] = fd_exp(-d2 / C[1036]);
+                        w.cw[nc] = fd_exp(-d2 / C[k::TEC_WEIGHT_FALLOFF]);
                         w.td[nc] = d2;
                         nc += 1;
                     }
@@ -139,8 +140,8 @@ pub(crate) fn tec(w: &mut FieldWorld, p: [f64; 3], seed: u32, qopt: Option<[f64;
     let d = sd / sw;
     let cv = scv / sw;
     let sh = ssh / sw;
-    let m = (cv.abs() / C[1037]).min(1.0);
-    let wn = C[1038] + C[1039] * vn(q[0] * 5.0 + 1.0, q[1] * 5.0, q[2] * 5.0 + 2.0, seed);
+    let m = (cv.abs() / C[k::CONV_FULL]).min(1.0);
+    let wn = C[k::WIDTH_BASE] + C[k::WIDTH_VARY] * vn(q[0] * 5.0 + 1.0, q[1] * 5.0, q[2] * 5.0 + 2.0, seed);
     let kd = if cv > 0.0 { if ac { if oc { 1.0 } else { 2.0 } } else if oc || pk < ok { 3.0 } else { 4.0 } }
         else if cv < 0.0 { if ac && oc { 5.0 } else { 6.0 } } else { 0.0 };
     let crust_cell = w.crust_cell.get(nbu).map(|&v| v as f64).unwrap_or(f64::NAN);
@@ -170,73 +171,73 @@ pub(crate) fn field(w: &mut FieldWorld, p: [f64; 3], seed: u32, msf: f64, rift_d
     let crust = t.crust;
     let zc = crust_z(q, seed);
     let shore = t.crust_margin;
-    let core = sst(C[1069], C[1070], shore.max(0.0));
-    let inner = sst(0.0, C[1071], shore.max(0.0));
-    let offshore = sst(0.0, C[1072], (-shore).max(0.0));
+    let core = sst(C[k::CORE_LO], C[k::CORE_HI], shore.max(0.0));
+    let inner = sst(0.0, C[k::INNER_HI], shore.max(0.0));
+    let offshore = sst(0.0, C[k::OFFSHORE_HI], (-shore).max(0.0));
     let mut h: f64;
     let rd = rg(q, 5.0, seed);
     let mut mt = 0.0f64;
-    if shore >= 0.0 { h = -C[1073] + C[1074] * inner.powf(C[1075]); }
-    else { h = -C[1076] - C[1077] * offshore; }
-    let (b0, b1) = fbm_split3(q[0] * C[1078] + 21.0, q[1] * C[1079] + 4.0, q[2] * C[1080] + 17.0, 4, seed);
-    let (r0, r1) = fbm_split3(q[0] * C[1081] + 6.0, q[1] * C[1082] + 19.0, q[2] * C[1083] + 2.0, 2, seed);
-    let broad = b0 - C[1084];
-    let regional = r0 - C[1085];
-    let fine = vn(q[0] * 15.0 + 9.0, q[1] * 15.0 + 3.0, q[2] * 15.0 + 12.0, seed) - C[1086];
-    let detail = b1 * (C[1087] + C[1088] * core) + r1 * (C[1089] + C[1090] * core) + fine * C[1091];
-    h += broad * (C[1092] + C[1093] * core) + regional * (C[1094] + C[1095] * core) + fine * C[1096];
-    h += C[1097] * core * (C[1098] + C[1099] * zc);
+    if shore >= 0.0 { h = -C[k::LAND_BASE] + C[k::LAND_RISE] * inner.powf(C[k::LAND_EXP]); }
+    else { h = -C[k::SEA_BASE] - C[k::SEA_DEPTH] * offshore; }
+    let (b0, b1) = fbm_split3(q[0] * C[k::BROAD_FX] + 21.0, q[1] * C[k::BROAD_FY] + 4.0, q[2] * C[k::BROAD_FZ] + 17.0, 4, seed);
+    let (r0, r1) = fbm_split3(q[0] * C[k::REGION_FX] + 6.0, q[1] * C[k::REGION_FY] + 19.0, q[2] * C[k::REGION_FZ] + 2.0, 2, seed);
+    let broad = b0 - C[k::BROAD_MID];
+    let regional = r0 - C[k::REGION_MID];
+    let fine = vn(q[0] * 15.0 + 9.0, q[1] * 15.0 + 3.0, q[2] * 15.0 + 12.0, seed) - C[k::FINE_MID];
+    let detail = b1 * (C[k::DET_BROAD] + C[k::DET_BROAD_CORE] * core) + r1 * (C[k::DET_REGION] + C[k::DET_REGION_CORE] * core) + fine * C[k::DET_FINE];
+    h += broad * (C[k::H_BROAD] + C[k::H_BROAD_CORE] * core) + regional * (C[k::H_REGION] + C[k::H_REGION_CORE] * core) + fine * C[k::H_FINE];
+    h += C[k::CORE_LIFT] * core * (C[k::CORE_LIFT_BASE] + C[k::CORE_LIFT_VARY] * zc);
 
-    let g = gs(d / (C[1100] * wn));
-    let st = (w.stress[t.i] as f64 * C[1101]).max(-1.0).min(1.0);
+    let g = gs(d / (C[k::BAND_WIDTH] * wn));
+    let st = (w.stress[t.i] as f64 * C[k::STRESS_GAIN]).max(-1.0).min(1.0);
     if cv > 0.0 {
         if ac2 && oc {
-            mt = m * gs(d / (C[1102] * wn)) * (C[1103] + C[1104] * rd);
-            h += C[1105] * msf * mt;
+            mt = m * gs(d / (C[k::COLLIDE_WIDTH] * wn)) * (C[k::COLLIDE_BASE] + C[k::COLLIDE_RIFT] * rd);
+            h += C[k::COLLIDE_H] * msf * mt;
         } else if ac2 {
-            mt = m * gs(d / (C[1106] * wn)) * (C[1107] + rd);
-            h += C[1108] * msf * mt;
+            mt = m * gs(d / (C[k::CONT_WIDTH] * wn)) * (C[k::CONT_BASE] + rd);
+            h += C[k::CONT_H] * msf * mt;
         } else if oc || t.pid < t.opid {
-            h -= C[1109] * m * gs(d / (C[1110] * wn));
+            h -= C[k::TRENCH_DEPTH] * m * gs(d / (C[k::TRENCH_WIDTH] * wn));
         } else {
-            let ar = gs((d - C[1111]) / (C[1112] * wn));
-            mt = m * ar * (rd * C[1113] - C[1114]).max(0.0);
-            h += C[1115] * msf * mt;
+            let ar = gs((d - C[k::ARC_OFFSET]) / (C[k::ARC_WIDTH] * wn));
+            mt = m * ar * (rd * C[k::ARC_GAIN] - C[k::ARC_CUT]).max(0.0);
+            h += C[k::ARC_H] * msf * mt;
         }
     } else if cv < 0.0 {
         if ac2 && oc {
-            h += m * (-C[1116] * gs(d / (C[1117] * wn)) + C[1118] * gs((d - C[1119]) / (C[1120] * wn)));
+            h += m * (-C[k::RIFT_DEPTH] * gs(d / (C[k::RIFT_WIDTH] * wn)) + C[k::SHOULDER_H] * gs((d - C[k::SHOULDER_OFFSET]) / (C[k::SHOULDER_WIDTH] * wn)));
         } else if ac2 {
             h += m * ((-rift_d) * (((-cv - 0.15) / 0.45).max(0.0).min(1.0)) * gs(d / (rift_w * wn))
-                + C[1121] * gs((d - C[1122]) / (C[1123] * wn)));
+                + C[k::FLANK_H] * gs((d - C[k::FLANK_OFFSET]) / (C[k::FLANK_WIDTH] * wn)));
         } else if !oc {
-            h += m * (C[1124] * fd_exp(-d / (0.07 * wn)) + 0.035 * gs((d - 0.018) / (0.012 * wn))
+            h += m * (C[k::OCEAN_ARC_H] * fd_exp(-d / (0.07 * wn)) + 0.035 * gs((d - 0.018) / (0.012 * wn))
                 - 0.045 * gs(d / (0.009 * wn)));
         }
     }
-    h += C[1126] * t.sh.min(1.0) * g * rd;
+    h += C[k::SHEAR_H] * t.sh.min(1.0) * g * rd;
 
     let mut rng = 0.0f64;
-    if ac2 && core > C[1127] {
-        let r0x = q[0] + C[1128] * (vn(q[0] * C[1129] + 2.0, q[1] * C[1130], q[2] * C[1131], seed) - C[1132]);
-        let r1x = q[1] + C[1133] * (vn(q[0] * C[1134], q[1] * C[1135] + 5.0, q[2] * C[1136], seed) - C[1137]);
-        let r2x = q[2] + C[1138] * (vn(q[0] * C[1139], q[1] * C[1140], q[2] * C[1141] + 9.0, seed) - C[1142]);
-        let rdg = 1.0 - (2.0 * vn(r0x * C[1143] + 7.0, r1x * C[1144], r2x * C[1145] + 3.0, seed) - 1.0).abs();
-        let gate = sst(C[1146], C[1147], st).max(C[1148] * sst(C[1149], C[1150], vn(q[0] * C[1151] + 13.0, q[1] * C[1152] + 4.0, q[2] * C[1153], seed)));
-        rng = sst(C[1154], C[1155], rdg) * gate;
+    if ac2 && core > C[k::RANGE_CORE_MIN] {
+        let r0x = q[0] + C[k::RANGE_X_AMP] * (vn(q[0] * C[k::RANGE_X_FX] + 2.0, q[1] * C[k::RANGE_X_FY], q[2] * C[k::RANGE_X_FZ], seed) - C[k::RANGE_X_MID]);
+        let r1x = q[1] + C[k::RANGE_Y_AMP] * (vn(q[0] * C[k::RANGE_Y_FX], q[1] * C[k::RANGE_Y_FY] + 5.0, q[2] * C[k::RANGE_Y_FZ], seed) - C[k::RANGE_Y_MID]);
+        let r2x = q[2] + C[k::RANGE_Z_AMP] * (vn(q[0] * C[k::RANGE_Z_FX], q[1] * C[k::RANGE_Z_FY], q[2] * C[k::RANGE_Z_FZ] + 9.0, seed) - C[k::RANGE_Z_MID]);
+        let rdg = 1.0 - (2.0 * vn(r0x * C[k::RIDGE_FX] + 7.0, r1x * C[k::RIDGE_FY], r2x * C[k::RIDGE_FZ] + 3.0, seed) - 1.0).abs();
+        let gate = sst(C[k::GATE_STRESS_LO], C[k::GATE_STRESS_HI], st).max(C[k::GATE_NOISE_W] * sst(C[k::GATE_NOISE_LO], C[k::GATE_NOISE_HI], vn(q[0] * C[k::GATE_FX] + 13.0, q[1] * C[k::GATE_FY] + 4.0, q[2] * C[k::GATE_FZ], seed)));
+        rng = sst(C[k::RIDGE_LO], C[k::RIDGE_HI], rdg) * gate;
         if rng > 0.0 {
-            h += C[1156] * msf * rng * (C[1157] + C[1158] * rd);
-            mt = mt.max(C[1159] * rng);
+            h += C[k::RANGE_H] * msf * rng * (C[k::RANGE_BASE] + C[k::RANGE_RIFT] * rd);
+            mt = mt.max(C[k::RANGE_MT] * rng);
         }
-        let bsn = sst(C[1160], C[1161], vn(q[0] * C[1162] + 5.0, q[1] * C[1163] + 11.0, q[2] * C[1164], seed));
-        let hgl = sst(C[1165], C[1166], vn(q[0] * C[1167] + 17.0, q[1] * C[1168], q[2] * C[1169] + 6.0, seed));
-        h += (C[1170] * msf * hgl - C[1171] * bsn * (1.0 - C[1172] * core)) * sst(C[1173], C[1174], core);
-        h += C[1175] * msf * sst(C[1176], C[1177], st) * sst(C[1178], C[1179], core);
+        let bsn = sst(C[k::BASIN_LO], C[k::BASIN_HI], vn(q[0] * C[k::BASIN_FX] + 5.0, q[1] * C[k::BASIN_FY] + 11.0, q[2] * C[k::BASIN_FZ], seed));
+        let hgl = sst(C[k::HIGH_LO], C[k::HIGH_HI], vn(q[0] * C[k::HIGH_FX] + 17.0, q[1] * C[k::HIGH_FY], q[2] * C[k::HIGH_FZ] + 6.0, seed));
+        h += (C[k::HIGH_H] * msf * hgl - C[k::BASIN_DEPTH] * bsn * (1.0 - C[k::BASIN_CORE_DAMP] * core)) * sst(C[k::INTERIOR_LO], C[k::INTERIOR_HI], core);
+        h += C[k::STRESS_H] * msf * sst(C[k::STRESS_LO], C[k::STRESS_HI], st) * sst(C[k::STRESS_CORE_LO], C[k::STRESS_CORE_HI], core);
     }
-    if crust > C[1180] {
-        h = h.max(C[1181] + C[1182] * sst(C[1183], C[1184], crust));
+    if crust > C[k::SHELF_MIN] {
+        h = h.max(C[k::SHELF_BASE] + C[k::SHELF_RISE] * sst(C[k::SHELF_LO], C[k::SHELF_HI], crust));
     }
-    let s = ((if cv > 0.0 { 1.0 } else { -1.0 }) * m * g).max(rng * C[1185]);
+    let s = ((if cv > 0.0 { 1.0 } else { -1.0 }) * m * g).max(rng * C[k::RANGE_S]);
     let _ = mt;
     let mut o = tec_out(&t);
     o[18] = h; o[19] = s; o[20] = b(ac2); o[21] = shore; o[22] = core; o[23] = detail;

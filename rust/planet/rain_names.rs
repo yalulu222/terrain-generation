@@ -2,8 +2,7 @@ use crate::core_defs::{Grid, Mulberry, grid, hp_climate_geometry, hp_wind_rotate
 use crate::crust_map::{hp_crust_map};
 use crate::erosion_rivers::{hp_moist_prep, hp_wind_smooth};
 use crate::fire_biome::{hp_ebm_solve};
-use crate::grid::{BUF, fbm3, hp_climate_vapor, hp_face_noise, hp_wind_static_batch, ib, land_comps, merge_leaves, pick, roughen, sea_basins, shape};
-use crate::terrain_field::{hp_tec_many};
+use crate::grid::{BUF, fbm3, hp_climate_vapor, hp_wind_static_batch, ib, land_comps, merge_leaves, pick, roughen, sea_basins, shape};
 use crate::water_flow::{hp_flow_vector_project, hp_stress_kernel};
 // 연 강수량 (육지는 시뮬레이션 값 보정, 바다는 위도대 추정)
 #[no_mangle]
@@ -421,18 +420,3 @@ pub(crate) unsafe extern "C" fn hp_vol_grid(v:*const f64,nv:usize,c:*const f64)-
 }
 pub(crate) unsafe extern "C" fn hp_vol_grid_ptr()->*const f64{(*std::ptr::addr_of!(VG_OUT)).as_ptr()}
 // p = [upOcean, upBase, upPress, upColl, upW, upFine, upReg]
-pub(crate) unsafe extern "C" fn hp_uplift(cent:*const f64,tri:*const f64,stv:*const f64,p:*const f64,c:*const f64,seed:u32,ns:usize,k:usize,out:*mut f64){
-    use std::slice::from_raw_parts as sl;
-    let(tri,stv,p)=(sl(tri,3*k),sl(stv,ns),sl(p,7));
-    let mut t=vec![0.0;26*k];hp_tec_many(cent,k,t.as_mut_ptr(),seed);
-    let(mut fb,mut un,mut jt)=(vec![0.0;k],vec![0.0;k],vec![0.0;k]);
-    hp_face_noise(cent,fb.as_mut_ptr(),un.as_mut_ptr(),jt.as_mut_ptr(),k,seed as i32);
-    let o=std::slice::from_raw_parts_mut(out,k);
-    for i in 0..k{
-        let s=(stv[tri[3*i] as usize]+stv[tri[3*i+1] as usize]+stv[tri[3*i+2] as usize])/3.0;
-        let(d,cv,ac)=(t[26*i+6],t[26*i+7],t[26*i+11]>0.0);
-        let x=((un[i]-*c.add(1485))/(*c.add(1486)-*c.add(1485))).max(0.0).min(1.0);let sm=x*x*(3.0-2.0*x);
-        let coll=if cv>0.0{p[3]*cv.min(1.0)*(-(d/p[4]).powf(2.0)).exp()}else{0.0};
-        o[i]=(if ac{1.0}else{p[0]})*(p[1]+p[2]*s.max(0.0)+coll)*(1.0+p[5]*(2.0*fb[i]-1.0))*(1.0+p[6]*(2.0*sm-1.0));
-    }
-}

@@ -57,3 +57,7 @@
 - grid: vn
 ## water_flow
 - core_defs: C, Consts
+
+## relief (추가)
+
+river_graph_finish 의 지형 기복 단계(hp_relief_stage, relief_key, mix_in)와 rain_names 의 hp_uplift 를 옮겼다. 위 목록의 해당 항목은 relief 를 본다. constant_names 는 terrain_field 의 C[] 번호 이름, constant_notes.json 은 M_JSON 내용이다.

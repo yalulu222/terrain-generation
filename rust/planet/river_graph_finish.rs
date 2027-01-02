@@ -1,9 +1,10 @@
-use crate::core_defs::{CLIM, Col, RNG, Rgb, fw, grid, hp_climate_geometry, hp_wind_rotate, hyp3, mix};
+use crate::core_defs::{CLIM, Col, Rgb, grid, hp_climate_geometry, hp_wind_rotate, hyp3, mix};
 use crate::crust_map::{hp_terrain_field_batch, hp_terrain_volcano_batch};
-use crate::erosion_rivers::{hp_anabranch, hp_calm, hp_chains, hp_coast_current, hp_dampness, hp_delta, hp_drain_ends, hp_hydro_lakes, hp_interior_relief, hp_moist_prep, hp_old_belts, hp_pit_fill, hp_rift_islands, hp_river_basins, hp_river_cleanup, hp_river_tiles, hp_settle, hp_shape_land, hp_tile_finish};
+use crate::erosion_rivers::{hp_anabranch, hp_calm, hp_chains, hp_coast_current, hp_dampness, hp_delta, hp_drain_ends, hp_hydro_lakes, hp_moist_prep, hp_pit_fill, hp_river_basins, hp_river_cleanup, hp_river_tiles, hp_settle, hp_tile_finish};
 use crate::fire_biome::{hp_carve, hp_climate_cells, hp_ebm_solve, hp_fu_runoff, hp_space_rivers};
 use crate::grid::{fbm3, hp_climate_firstpass, hp_wind_static_batch, vn};
-use crate::rain_names::{hp_climate_final, hp_climate_init, hp_land_rank, hp_rain_field, hp_sample_map, hp_uplift, hp_vol_grid, hp_vol_grid_ptr, ocean_solve, wind_apply};
+use crate::rain_names::{hp_climate_final, hp_climate_init, hp_land_rank, hp_rain_field, hp_sample_map, hp_vol_grid, hp_vol_grid_ptr, ocean_solve, wind_apply};
+use crate::relief::{mix_in};
 use crate::terrain_field::{hp_tec_many};
 use crate::water_flow::{hp_c_ptr, hp_river_channel_select, hp_tree_kernel};
 // ===== 강 그래프 (JS RG): 마디·구간·줄기·수계 =====
@@ -421,67 +422,6 @@ pub(crate) unsafe fn erosion_compute(input:*const f64,total:usize)->usize{
     out.len()
 }
 pub(crate) unsafe extern "C" fn hp_erosion_stage_ptr()->*const f64{(*std::ptr::addr_of!(ES_OUT)).as_ptr()}
-
-// ===== 지형 다듬기 지휘부: 융기 → 내륙 기복 → 옛 산맥 → 열곡·섬 → 해안선 → 해수면 =====
-pub(crate) static mut RL_OUT:Vec<f64>=Vec::new();
-// 블록: cent f cnOff cnAdj vfOff vfAdj ch stv VH c pUp pInt coreIds pSut volc pRift pShape pm
-// pm = [seed>>>0, 옛 산맥 사용, 요청 물 비율]  출력 = ch U VH OB (k) sea. 옛 산맥의 난수는 env.rnd
-// Dirty field: 지형 기복 단계의 입력(블록, 판 데이터, 난수 상태)이 지난번과 같으면 RL_OUT 을 그대로 쓴다
-pub(crate) static mut RL_KEY:Option<([u64;2],u32)>=None; // (입력 해시, 계산 뒤 난수 상태)
-pub(crate) unsafe fn mix_in<T:Copy>(h:&mut [u64;2],v:&[T]){
-    let b=std::slice::from_raw_parts(v.as_ptr() as *const u8,std::mem::size_of_val(v));
-    for x in (v.len() as u64).to_le_bytes().iter().chain(b){
-        h[0]=(h[0]^*x as u64).wrapping_mul(0x100000001b3);h[1]=(h[1].rotate_left(5)^*x as u64).wrapping_mul(0x9E3779B97F4A7C15);}}
-pub(crate) unsafe fn relief_key(input:*const f64,total:usize)->[u64;2]{
-    let all=std::slice::from_raw_parts(input,total);let mut at=0;let mut h=[0xcbf29ce484222325u64,0];
-    while at<all.len(){let block=take_block(all,&mut at);mix_in(&mut h,&block);}
-    let w=fw();
-    mix_in(&mut h,&w.pl);mix_in(&mut h,&w.src);mix_in(&mut h,&w.dd);mix_in(&mut h,&w.cv);mix_in(&mut h,&w.sh);mix_in(&mut h,&w.op);
-    mix_in(&mut h,&w.crust);mix_in(&mut h,&w.crust_margin);mix_in(&mut h,&w.other);mix_in(&mut h,&w.stress);mix_in(&mut h,&w.crust_cell);mix_in(&mut h,&w.crust_core);
-    mix_in(&mut h,&[w.np]);mix_in(&mut h,&w.grid_off);mix_in(&mut h,&w.grid_idx);mix_in(&mut h,&w.rp);
-    mix_in(&mut h,&[RNG]);h}
-pub(crate) unsafe extern "C" fn hp_relief_stage(input:*const f64,total:usize)->usize{
-    let key=relief_key(input,total);let len=(&*std::ptr::addr_of!(RL_OUT)).len();
-    if let Some((k,after))=RL_KEY{if k==key&&len>0{RNG=after;return len}}
-    let len=relief_compute(input,total);RL_KEY=Some((key,RNG));len}
-pub(crate) unsafe fn relief_compute(input:*const f64,total:usize)->usize{
-    let all=std::slice::from_raw_parts(input,total);let mut at=0;
-    let mut next=||take_block(all,&mut at);
-    let(cent,f,cno,cnv,vfo,vfv,_,stv,_,c)=(next(),next(),next(),next(),next(),next(),next(),next(),next(),next());
-    let(pu,pi,ids,ps,vl,prf,psh,pm)=(next(),next(),next(),next(),next(),next(),next(),next());
-    let lfaces=next();let lat=[next(),next(),next(),next(),next(),next()];let(vol,pf)=(next(),next());
-    let k=cent.len()/3;let n=stv.len();let seed=pm[0] as i64 as u32;
-    let(mut ch,mut vh,jt)=field_stage(&cent,&lfaces,&lat,&vol,&c,&pf,seed);
-    let r32=|x:f64|x as f32 as f64;
-    let mut u=vec![0.0;k];
-    hp_uplift(cent.as_ptr(),f.as_ptr(),stv.as_ptr(),pu.as_ptr(),c.as_ptr(),seed,n,k,u.as_mut_ptr());
-    for x in &mut u{*x=r32(*x)}
-    let mut o=vec![0.0;k];
-    hp_interior_relief(ch.as_ptr(),cent.as_ptr(),f.as_ptr(),stv.as_ptr(),n,pi.as_ptr(),pi.len(),k,o.as_mut_ptr());
-    for i in 0..k{ch[i]=r32(o[i])}
-    let mut t=vec![0.0;26*k];hp_tec_many(cent.as_ptr(),k,t.as_mut_ptr(),seed);
-    let mut ob=vec![0.0;k];
-    if pm[1]!=0.0{
-        
-        let cell:Vec<f64>=(0..k).map(|i|if t[26*i+11]>0.0{t[26*i+15]}else{-1.0}).collect();
-        let mut r=vec![0.0;3*k];
-        hp_old_belts(ch.as_ptr(),u.as_ptr(),cent.as_ptr(),cno.as_ptr(),cnv.as_ptr(),cell.as_ptr(),ids.as_ptr(),ids.len(),ps.as_ptr(),k,r.as_mut_ptr());
-        for i in 0..k{ch[i]=r32(r[i]);u[i]=r32(r[k+i]);ob[i]=r32(r[2*k+i])}
-    }
-    {
-        let tr:Vec<f64>=(0..k).flat_map(|i|[t[26*i+17],t[26*i+8],t[26*i+6],t[26*i+9]]).collect();
-        let mut r=vec![0.0;2*k];
-        hp_rift_islands(ch.as_ptr(),vh.as_ptr(),cent.as_ptr(),tr.as_ptr(),vl.as_ptr(),vl.len()/5,prf.as_ptr(),k,r.as_mut_ptr());
-        for i in 0..k{ch[i]=r32(r[i]);vh[i]=r32(r[k+i])}}
-    let mut o=vec![0.0;k];
-    hp_shape_land(ch.as_ptr(),vh.as_ptr(),cent.as_ptr(),cno.as_ptr(),cnv.as_ptr(),psh.as_ptr(),k,psh.len(),o.as_mut_ptr());
-    for i in 0..k{ch[i]=r32(o[i])}
-    let mut th:Vec<f64>=(0..vfo.len()-1).map(|t|{let a=&vfv[vfo[t] as usize..vfo[t+1] as usize];a.iter().fold(0.0,|s,&q|s+ch[q as usize])/a.len() as f64}).collect();
-    let m=th.len();let at=((pm[2]*(m-1) as f64).floor().max(0.0) as usize).min(m-1);let sea=*th.select_nth_unstable_by(at,|a,b|a.total_cmp(b)).1;
-    let out=&mut *std::ptr::addr_of_mut!(RL_OUT);out.clear();
-    for a in [&ch,&u,&vh,&ob,&jt]{out.extend_from_slice(a)}out.push(sea);out.len()
-}
-pub(crate) unsafe extern "C" fn hp_relief_stage_ptr()->*const f64{(*std::ptr::addr_of!(RL_OUT)).as_ptr()}
 
 // ===== 격자 저장소: 한 번 올린 메시는 Rust에 두고 각 단계가 가져다 쓴다 =====
 pub(crate) static mut STORE:Vec<Col>=Vec::new();

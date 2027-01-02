@@ -31,3 +31,7 @@ node tools/build-wasm.js render        # 고친 모듈만 (render, tile_store, e
 - 적용이나 검사가 실패하면 올린 패치 파일을 저장소에서 지우라고 안내한다.
 - `main` 에 올리면 바로 배포된다는 것과, 브라우저에서 확인 못 한 것을 말한다.
 - 검사 실패 시 기준값을 바꾸지 말고 원인부터 분석한다.
+
+## WASM 을 뺀 패치
+
+`.github/workflows/extract-zip.yml` 에 `rustup toolchain install` 단계가 있으면, Rust 를 고친 패치에서 `js/wasm-data.js`, `js/extra-wasm.js` 를 뺀다. 워크플로가 빌드한다. 단계가 없으면 지금처럼 넣는다.

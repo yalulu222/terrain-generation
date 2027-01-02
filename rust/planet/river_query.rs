@@ -4,7 +4,7 @@ use crate::river_graph_finish::{hp_rg_col, SEGQ};
 #[no_mangle]
 pub unsafe extern "C" fn hp_river_at(i: usize, out: *mut f64) {
     let int = |c: usize, i: usize| *(hp_rg_col(c) as *const i32).add(i);
-    let segs = &*core::ptr::addr_of!(SEGQ);
+    let segs = SEGQ.lock().expect("segment queue mutex poisoned");
     let (main, near) = (int(7, i), int(11, i));
     let ms = if main >= 0 { Some(segs[main as usize]) } else { None };
     let ns = if near >= 0 && int(7, near as usize) >= 0 { Some(segs[int(7, near as usize) as usize]) } else { None };

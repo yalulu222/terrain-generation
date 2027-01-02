@@ -1,4 +1,8 @@
-// terrain_field.rs 가 쓰는 C[] 번호의 이름. 설명표는 constant_notes.json
+// Rust 커널에서 쓰는 C[] 번호의 이름. 설명표는 constant_notes.json
+pub(crate) const ELEVATION_ZERO_CUTOFF: usize = 96;
+pub(crate) const ELEVATION_OFFSET: usize = 97;
+pub(crate) const ELEVATION_SCALE: usize = 98;
+pub(crate) const LAND_CLASS_HIGH_CUTOFF: usize = 1928;
 pub(crate) const WP_X_AMP: usize = 927;
 pub(crate) const WP_X_FX: usize = 928;
 pub(crate) const WP_X_FY: usize = 929;

@@ -413,117 +413,107 @@ pub(crate) extern "C" fn hp_stress_kernel(
 }
 
 // ---- 하천 수로 후보 선택 커널 (JS 2948~2962행, selectKth = k번째 순서통계) ----
-pub(crate) extern "C" fn hp_river_channel_select(
-    ch: *const f32,
-    recv: *const i32,
-    acc: *const f32,
-    order: *const u32,
-    cy: *const f64,
-    n: usize,
+pub(crate) fn hp_river_channel_select(
+    ch: &[f32],
+    recv: &[i32],
+    acc: &[f32],
+    order: &[u32],
+    cy: &[f64],
     sea: f64,
     level: f64,
     oklat: f64,
-    okp: *mut u8,
-    chan: *mut u8,
-    threshold: *mut f64,
-    m: usize,
-) -> () {
-    unsafe {
-        let ch = std::slice::from_raw_parts(ch, n);
-        let recv = std::slice::from_raw_parts(recv, n);
-        let acc = std::slice::from_raw_parts(acc, n);
-        let order = std::slice::from_raw_parts(order, m);
-        let cy = std::slice::from_raw_parts(cy, n);
-        let okp = std::slice::from_raw_parts_mut(okp, n);
-        let chan = std::slice::from_raw_parts_mut(chan, n);
-        fn kth<T: Copy + PartialOrd>(a: &mut [T], k: usize) -> T {
-            *a.select_nth_unstable_by(k, |x, y| x.partial_cmp(y).unwrap()).1
-        }
-        for x in okp.iter_mut() {
-            *x = 0
-        }
-        for x in chan.iter_mut() {
-            *x = 0
-        }
-        for &c in order {
-            let c = c as usize;
-            let r = recv[c];
-            okp[c] = if r < 0 {
-                1
-            } else if okp[r as usize] != 0 && cy[c].abs() <= oklat {
-                1
-            } else {
-                0
-            }
-        }
-        let land: Vec<usize> = (0..n).filter(|&k| (ch[k] as f64) >= sea && recv[k] >= 0 && okp[k] != 0).collect();
-        let mut acc_l: Vec<f32> = Vec::with_capacity(land.len());
-        for &k in &land {
-            {
-                acc_l.push(acc[k])
-            }
-        }
-        let acc_count = acc_l.len();
-        let acc_pick = ((acc_count as f64 - 1.0).min(((0.21 * (32.0 / level).powf(0.6) * acc_count as f64).floor())));
-        let tr = if acc_count > 0 {
-            let kk = (acc_count as f64 - 1.0 - acc_pick) as usize;
-            kth(&mut acc_l, kk) as f64
-        } else {
-            1000000000.0
-        };
-        let mut dropk = vec![0f32; n];
-        let mut dls: Vec<f32> = Vec::new();
-        for &k in &land {
-            {
-                let r = recv[k] as usize;
-                let d = (ch[k] as f64 - ch[r] as f64).max(0.0);
-                dropk[k] = d as f32;
-                dls.push(dropk[k])
-            }
-        }
-        let dmed = if !dls.is_empty() {
-            let kk = dls.len() >> 1;
-            (1e-5f64).max(kth(&mut dls, kk) as f64)
-        } else {
-            0.001
-        };
-        let mut scl: Vec<f64> = Vec::new();
-        for &k in &land {
-            {
-                let sf = (0.5f64).max(8.0f64.min((dropk[k] as f64 / dmed).powf(1.5)));
-                scl.push(acc[k] as f64 * sf)
-            }
-        }
-        let sc_count = scl.len();
-        let sc_pick = ((sc_count as f64 - 1.0).min((0.27 * (32.0 / level).powf(0.6) * sc_count as f64).floor()));
-        let trs = if sc_count > 0 {
-            let kk = (sc_count as f64 - 1.0 - sc_pick) as usize;
-            kth(&mut scl, kk)
-        } else {
-            1000000000.0
-        };
-        for &k in &land {
-            {
-                let sf2 = (0.5f64).max(8.0f64.min((dropk[k] as f64 / dmed).powf(1.5)));
-                if acc[k] as f64 * sf2 >= trs {
-                    chan[k] = 1
-                }
-            }
-        }
-        for kq in (0..m).rev() {
-            let cq = order[kq] as usize;
-            if chan[cq] != 0 {
-                let rq = recv[cq];
-                if rq >= 0 {
-                    let rq = rq as usize;
-                    if (ch[rq] as f64) >= sea && okp[rq] != 0 {
-                        chan[rq] = 1
-                    }
-                }
-            }
-        }
-        *threshold = tr * 0.7;
+    okp: &mut [u8],
+    chan: &mut [u8],
+    threshold: &mut f64,
+) {
+    let n = ch.len();
+    fn kth<T: Copy + PartialOrd>(a: &mut [T], k: usize) -> T {
+        *a.select_nth_unstable_by(k, |x, y| x.partial_cmp(y).unwrap()).1
     }
+    for x in okp.iter_mut() {
+        *x = 0
+    }
+    for x in chan.iter_mut() {
+        *x = 0
+    }
+    for &c in order {
+        let c = c as usize;
+        let r = recv[c];
+        okp[c] = if r < 0 {
+            1
+        } else if okp[r as usize] != 0 && cy[c].abs() <= oklat {
+            1
+        } else {
+            0
+        }
+    }
+    let land: Vec<usize> = (0..n).filter(|&k| (ch[k] as f64) >= sea && recv[k] >= 0 && okp[k] != 0).collect();
+    let mut acc_l: Vec<f32> = Vec::with_capacity(land.len());
+    for &k in &land {
+        {
+            acc_l.push(acc[k])
+        }
+    }
+    let acc_count = acc_l.len();
+    let acc_pick = ((acc_count as f64 - 1.0).min(((0.21 * (32.0 / level).powf(0.6) * acc_count as f64).floor())));
+    let tr = if acc_count > 0 {
+        let kk = (acc_count as f64 - 1.0 - acc_pick) as usize;
+        kth(&mut acc_l, kk) as f64
+    } else {
+        1000000000.0
+    };
+    let mut dropk = vec![0f32; n];
+    let mut dls: Vec<f32> = Vec::new();
+    for &k in &land {
+        {
+            let r = recv[k] as usize;
+            let d = (ch[k] as f64 - ch[r] as f64).max(0.0);
+            dropk[k] = d as f32;
+            dls.push(dropk[k])
+        }
+    }
+    let dmed = if !dls.is_empty() {
+        let kk = dls.len() >> 1;
+        (1e-5f64).max(kth(&mut dls, kk) as f64)
+    } else {
+        0.001
+    };
+    let mut scl: Vec<f64> = Vec::new();
+    for &k in &land {
+        {
+            let sf = (0.5f64).max(8.0f64.min((dropk[k] as f64 / dmed).powf(1.5)));
+            scl.push(acc[k] as f64 * sf)
+        }
+    }
+    let sc_count = scl.len();
+    let sc_pick = ((sc_count as f64 - 1.0).min((0.27 * (32.0 / level).powf(0.6) * sc_count as f64).floor()));
+    let trs = if sc_count > 0 {
+        let kk = (sc_count as f64 - 1.0 - sc_pick) as usize;
+        kth(&mut scl, kk)
+    } else {
+        1000000000.0
+    };
+    for &k in &land {
+        {
+            let sf2 = (0.5f64).max(8.0f64.min((dropk[k] as f64 / dmed).powf(1.5)));
+            if acc[k] as f64 * sf2 >= trs {
+                chan[k] = 1
+            }
+        }
+    }
+    for kq in (0..order.len()).rev() {
+        let cq = order[kq] as usize;
+        if chan[cq] != 0 {
+            let rq = recv[cq];
+            if rq >= 0 {
+                let rq = rq as usize;
+                if (ch[rq] as f64) >= sea && okp[rq] != 0 {
+                    chan[rq] = 1
+                }
+            }
+        }
+    }
+    *threshold = tr * 0.7;
 }
 
 // ---- 흐름 투영: 다중격자 PCG (JS mgPcg 2380~2406행) ----

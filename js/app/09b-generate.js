@@ -1,4 +1,6 @@
   // ---------- 생성 지휘: 세계 만들기 → 지형 → 화면에 올리기 ----------
+  var WORLD_COLUMNS="pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order".split(" "),
+    TILE_PACK_COLUMNS="obt dl VT VS CK CR CI CS AC cur prn lk stv ht2 pl rvw fpl wv rrC rainMM q0 sstC huC rcC kind huS".split(" ");
   function world(cfg){
     // Plate morphology is a global, low-frequency structure. Build it on the same
     // half-resolution source used by the coarse terrain field, capped at the old
@@ -48,8 +50,7 @@
       nb=window.__hpOwnLists(new Uint32Array(api.memory.buffer,api.hp_store_ptr(7),api.hp_store_len(7)),new Uint32Array(api.memory.buffer,api.hp_store_ptr(8),api.hp_store_len(8)));
       sea=out[2];lcnt=out[3];
       // 결과는 Rust World 저장소가 보관. 여기서는 렌더링에 쓸 배열만 읽어 옴
-      var IDS="pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order".split(' ');
-      var AT={};IDS.forEach(function(k,i){AT[k]=i});
+      var AT={};WORLD_COLUMNS.forEach(function(k,i){AT[k]=i});
       function get(k){var i=AT[k];var T=[Uint8Array,Int32Array,Float32Array,Float64Array][api.hp_world_kind(i)];return new T(api.memory.buffer,api.hp_world_col(i),api.hp_world_len(i)).slice()}
       function typed(T,k){var a=get(k);return a instanceof T?a:T.from(a)}
       var jlen=new Float64Array(api.memory.buffer,api.hp_river_stage_ptr(),1)[0],glen=new Float64Array(api.memory.buffer,api.hp_river_stage_ptr(),4)[1];
@@ -66,14 +67,14 @@
     (function(){var api=window.__hpRust,tm=window.__hpTileMod||(window.__hpTileMod=new WebAssembly.Module(Uint8Array.from(atob(window.__HP_WASM_B64.tile),function(c){return c.charCodeAt(0)}))),x=new WebAssembly.Instance(tm,{}).exports;
       var size=api.hp_tile_pack(n,K,cfg.level),at=x.tile_alloc(size);
       new Uint8Array(x.memory.buffer,at,size).set(new Uint8Array(api.memory.buffer,api.hp_tile_pack_ptr(),size));
-      var NAMES="obt dl VT VS CK CR CI CS AC cur prn lk stv ht2 pl rvw fpl wv rrC rainMM q0 sstC huC rcC kind huS".split(" "),tb=new Uint32Array(api.memory.buffer,api.hp_tile_pack_table(),3*NAMES.length),A={};
-      NAMES.forEach(function(k,i){var T=[Uint8Array,Int32Array,Float32Array][tb[3*i+2]];A[k]=new T(x.memory.buffer,at+tb[3*i],tb[3*i+1])});
+      var tb=new Uint32Array(api.memory.buffer,api.hp_tile_pack_table(),3*TILE_PACK_COLUMNS.length),A={};
+      TILE_PACK_COLUMNS.forEach(function(k,i){var T=[Uint8Array,Int32Array,Float32Array][tb[3*i+2]];A[k]=new T(x.memory.buffer,at+tb[3*i],tb[3*i+1])});
       obt=A.obt;dl=A.dl;VT=A.VT;VS=A.VS;CK=A.CK;CR=A.CR;CI=A.CI;CS=A.CS;AC=A.AC;cur=A.cur;prn=A.prn;lk=A.lk;stv=A.stv;ht2=A.ht2;pl=A.pl;rvw=A.rvw;fpl=A.fpl;wv=A.wv;rrC=A.rrC;rainMM=A.rainMM;q0=A.q0;sstC=A.sstC;huC=A.huC;rcC=A.rcC;kind=A.kind;RT.huS=A.huS;})();
      window.__hpStat={ht:ht2,st:stv,sea:sea,nb:nb,ob:obt};
      var result={ob:obt,nbr:nb,dl:dl,vo:VT,vs:VS,ck:CK,cr:CR,cc:CI,cs:CS,ac:AC,cu:cur,cuv:cuv,wd:wd,pr:prn,lk:lk,t:[t1,t2,t3],st:stv,ht:ht2,pl:pl,rw:rvw,rch:stems,fp:fpl,gw:wv,rr:rrC,rm:rainMM,q0:q0,rmK:cfg.G.wet+'|'+v.length,huS:RT.huS,sst:sstC,   // final ocean solve already used the final land/sea mask; no mismatch cleanup is needed
       hu:huC,rc:rcC,T:T0,kind:kind,};
      // 한 칸씩만 읽는 배열은 복사하지 않고 Rust World 저장소를 바로 읽음
-     (function(M){var x=window.__hpRust,I="pl stv gtv crust CI CS VT VS CK CR AC obt h0 wd cur cuv so sstC pr huC rcC prn rrC rainMM huS q0 rw land dist ch rv acc dl ht2 kind lk prA wv rvw tr gtopo gouts riv T0 recv order".split(" ");Object.keys(M).forEach(function(k){var n=I.indexOf(M[k]);Object.defineProperty(result,k,{enumerable:true,configurable:true,get:function(){var T=[Uint8Array,Int32Array,Float32Array,Float64Array][x.hp_world_kind(n)];return Float64Array.from(new T(x.memory.buffer,x.hp_world_col(n),x.hp_world_len(n)))}})})})({tr:"tr"});
+     (function(M){var x=window.__hpRust;Object.keys(M).forEach(function(k){var n=WORLD_COLUMNS.indexOf(M[k]);Object.defineProperty(result,k,{enumerable:true,configurable:true,get:function(){var T=[Uint8Array,Int32Array,Float32Array,Float64Array][x.hp_world_kind(n)];return Float64Array.from(new T(x.memory.buffer,x.hp_world_col(n),x.hp_world_len(n)))}})})})({tr:"tr"});
     result.world={id:++WORLD_SEQ,sea:sea,depthK:depthK,plates:W.pa};
     if(cfg.fingerprint)result.fpText=fingerprint(cfg,result);return result;
   }
@@ -89,11 +90,9 @@
   }
   // 메시 위치·인덱스·선·법선은 Rust hp_mesh_buffers 한 번으로 만들고, 여기서는 완성된 배열을 복사만 한다
   function meshBuffers(cfg,T,f,n,rlx){
-    var x=window.__hpRust,m=f.length,i,pf=x.hp_alloc_u32(3*m),pw=x.hp_alloc_u8(n),pq=x.hp_alloc_f64(6);
-    var F=new Uint32Array(x.memory.buffer,pf,3*m),W=new Uint8Array(x.memory.buffer,pw,n);
-    for(i=0;i<m;i++)F.set(f[i],3*i);for(i=0;i<n;i++)W[i]=T.kind[i]<2||T.lk[i]?1:0;new Float64Array(x.memory.buffer,pq,6).set(cfg.C.slice(1917,1923));
-    x.hp_mesh_buffers(n,m,rlx?1:0,T.world.sea,cfg.seed>>>0,T.cc?1:0,pf,pw,pq);
-    x.hp_free_u32(pf,3*m);x.hp_free_u8(pw,n);x.hp_free_f64(pq,6);
+    var x=window.__hpRust,m=f.length,i,F=new Uint32Array(3*m),W=new Uint8Array(n),Q=Float64Array.from(cfg.C.slice(1917,1923));
+    for(i=0;i<m;i++)F.set(f[i],3*i);for(i=0;i<n;i++)W[i]=T.kind[i]<2||T.lk[i]?1:0;
+    rustBuffers('hp_mesh_buffers',[['u32',F],['u8',W],['f64',Q]],function(fn,p){fn(n,m,rlx?1:0,T.world.sea,cfg.seed>>>0,T.cc?1:0,p[0],p[1],p[2])});
     var K=[Uint32Array,Float32Array,Float32Array,Float32Array,Uint32Array,Float32Array,Float32Array,Uint32Array,Uint32Array,Uint32Array,Uint32Array,Uint32Array,Float32Array];
     return K.map(function(C,j){return new C(x.memory.buffer,x.hp_mesh_buf(j),x.hp_mesh_len(j)).slice()})}
   // 이전 장면 해제. 생성 전에 불러 메모리를 먼저 돌려준다

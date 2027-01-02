@@ -1,51 +1,49 @@
-use crate::core_defs::{cross, fd_cos, fd_sin, norm, rnd, Mulberry, RNG};
+use crate::core_defs::{cross, fd_cos, fd_sin, norm, rnd, rng_state, set_rng_state, Mulberry};
 use std::collections::HashMap;
 // hex_planet 이식 1단계: ico2 구면 격자 (JS와 정점·면 순서 동일)
-pub(crate) static mut IN: [f64; 96] = [0.0; 96]; // 정점 12개(36) + 면 20개(60)
-pub(crate) static mut V: Vec<f64> = Vec::new();
-pub(crate) static mut F: Vec<u32> = Vec::new();
+pub(crate) static IN: std::sync::Mutex<[f64; 96]> = std::sync::Mutex::new([0.0; 96]); // 정점 12개(36) + 면 20개(60)
+pub(crate) static V: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static F: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 #[no_mangle]
 pub extern "C" fn input() -> *mut f64 {
-    unsafe { std::ptr::addr_of_mut!(IN) as *mut f64 }
+    IN.lock().expect("icosahedron input mutex poisoned").as_mut_ptr()
 }
 #[no_mangle]
 pub extern "C" fn build(n: usize) {
-    unsafe {
-        let a = &*std::ptr::addr_of!(IN);
-        let v = &mut *std::ptr::addr_of_mut!(V);
-        let f = &mut *std::ptr::addr_of_mut!(F);
-        v.clear();
-        f.clear();
-        let mut map = HashMap::new();
-        let mut g = vec![0u32; (n + 1) * (n + 1)];
-        for q in 0..20 {
-            let c = |k: usize| {
-                let i = a[36 + q * 3 + k] as usize;
-                [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]
-            };
-            let (x, y, z) = (c(0), c(1), c(2));
-            for i in 0..=n {
-                for j in 0..=n - i {
-                    let w = (n - i - j) as f64;
-                    let mut p = [0.0; 3];
-                    for d in 0..3 {
-                        p[d] = x[d] * w + y[d] * i as f64 + z[d] * j as f64
-                    }
-                    let p = norm(p);
-                    let key = p.map(|u| (u * 100000.0 + 0.5).floor() as i64);
-                    g[i * (n + 1) + j] = *map.entry(key).or_insert_with(|| {
-                        v.extend_from_slice(&p);
-                        (v.len() / 3 - 1) as u32
-                    });
+    let a = IN.lock().expect("icosahedron input mutex poisoned");
+    let mut v = V.lock().expect("icosahedron vertices mutex poisoned");
+    let mut f = F.lock().expect("icosahedron faces mutex poisoned");
+    v.clear();
+    f.clear();
+    let mut map = HashMap::new();
+    let mut g = vec![0u32; (n + 1) * (n + 1)];
+    for q in 0..20 {
+        let c = |k: usize| {
+            let i = a[36 + q * 3 + k] as usize;
+            [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]
+        };
+        let (x, y, z) = (c(0), c(1), c(2));
+        for i in 0..=n {
+            for j in 0..=n - i {
+                let w = (n - i - j) as f64;
+                let mut p = [0.0; 3];
+                for d in 0..3 {
+                    p[d] = x[d] * w + y[d] * i as f64 + z[d] * j as f64
                 }
+                let p = norm(p);
+                let key = p.map(|u| (u * 100000.0 + 0.5).floor() as i64);
+                g[i * (n + 1) + j] = *map.entry(key).or_insert_with(|| {
+                    v.extend_from_slice(&p);
+                    (v.len() / 3 - 1) as u32
+                });
             }
-            let at = |i: usize, j: usize| g[i * (n + 1) + j];
-            for i in 0..n {
-                for j in 0..n - i {
-                    f.extend_from_slice(&[at(i, j), at(i + 1, j), at(i, j + 1)]);
-                    if i + j < n - 1 {
-                        f.extend_from_slice(&[at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
-                    }
+        }
+        let at = |i: usize, j: usize| g[i * (n + 1) + j];
+        for i in 0..n {
+            for j in 0..n - i {
+                f.extend_from_slice(&[at(i, j), at(i + 1, j), at(i, j + 1)]);
+                if i + j < n - 1 {
+                    f.extend_from_slice(&[at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
                 }
             }
         }
@@ -53,19 +51,19 @@ pub extern "C" fn build(n: usize) {
 }
 #[no_mangle]
 pub extern "C" fn verts() -> *const f64 {
-    unsafe { (*std::ptr::addr_of!(V)).as_ptr() }
+    V.lock().expect("icosahedron vertices mutex poisoned").as_ptr()
 }
 #[no_mangle]
 pub extern "C" fn faces() -> *const u32 {
-    unsafe { (*std::ptr::addr_of!(F)).as_ptr() }
+    F.lock().expect("icosahedron faces mutex poisoned").as_ptr()
 }
 #[no_mangle]
 pub extern "C" fn vlen() -> usize {
-    unsafe { (*std::ptr::addr_of!(V)).len() }
+    V.lock().expect("icosahedron vertices mutex poisoned").len()
 }
 #[no_mangle]
 pub extern "C" fn flen() -> usize {
-    unsafe { (*std::ptr::addr_of!(F)).len() }
+    F.lock().expect("icosahedron faces mutex poisoned").len()
 }
 impl Mulberry {
     pub fn new(a: u32) -> Self {
@@ -73,7 +71,7 @@ impl Mulberry {
     }
     pub fn next(&mut self) -> f64 {
         if self.1 {
-            return unsafe { rnd() };
+            return rnd();
         }
         self.0 = self.0.wrapping_add(0x6D2B79F5);
         let a = self.0;
@@ -144,12 +142,12 @@ pub(crate) extern "C" fn fbm3(x: f64, y: f64, z: f64, seed: u32) -> f64 {
 }
 
 // 3단계: 판 경계 거칠게 (JS roughenPlateBorders 대응). BUF: 좌표 3m, I: [off m+1 | adj | pl m | seeds]
-pub(crate) static mut BUF: Vec<f64> = Vec::new();
-pub(crate) static mut I: Vec<i32> = Vec::new();
+pub(crate) static BUF: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static I: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
 #[no_mangle]
 pub extern "C" fn pos(n: usize) -> *mut f64 {
     unsafe {
-        let b = &mut *std::ptr::addr_of_mut!(BUF);
+        let mut b = BUF.lock().expect("grid buffer mutex poisoned");
         b.resize(n, 0.0);
         b.as_mut_ptr()
     }
@@ -157,15 +155,15 @@ pub extern "C" fn pos(n: usize) -> *mut f64 {
 #[no_mangle]
 pub extern "C" fn ints(n: usize) -> *mut i32 {
     unsafe {
-        let b = &mut *std::ptr::addr_of_mut!(I);
+        let mut b = I.lock().expect("grid integer buffer mutex poisoned");
         b.resize(n, 0);
         b.as_mut_ptr()
     }
 }
 pub(crate) extern "C" fn roughen(m: usize, edges: usize, ns: usize, np: usize, wob: f64, seed: u32) -> *const i32 {
     unsafe {
-        let rp = &*std::ptr::addr_of!(BUF);
-        let a = &mut *std::ptr::addr_of_mut!(I);
+        let rp = BUF.lock().expect("grid buffer mutex poisoned");
+        let mut a = I.lock().expect("grid integer buffer mutex poisoned");
         let base = m + 1 + edges;
         let (off, adj) = (a[..m + 1].to_vec(), a[m + 1..base].to_vec());
         let pl = a[base..base + m].to_vec();
@@ -287,8 +285,8 @@ pub(crate) extern "C" fn roughen(m: usize, edges: usize, ns: usize, np: usize, w
 #[no_mangle]
 pub extern "C" fn shape(m: usize, edges: usize, np: usize, seed: u32) {
     unsafe {
-        let buf = &mut *std::ptr::addr_of_mut!(BUF);
-        let ib = &mut *std::ptr::addr_of_mut!(I);
+        let mut buf = BUF.lock().expect("grid buffer mutex poisoned");
+        let mut ib = I.lock().expect("grid integer buffer mutex poisoned");
         let off = ib[..m + 1].to_vec();
         let adj = ib[m + 1..m + 1 + edges].to_vec();
         let base_i = m + 1 + edges;
@@ -528,11 +526,11 @@ pub extern "C" fn shape(m: usize, edges: usize, np: usize, seed: u32) {
 }
 #[no_mangle]
 pub extern "C" fn out_pos() -> *const f64 {
-    unsafe { (*std::ptr::addr_of!(BUF)).as_ptr() }
+    BUF.lock().expect("grid buffer mutex poisoned").as_ptr()
 }
 #[no_mangle]
 pub extern "C" fn out_ints() -> *const i32 {
-    unsafe { (*std::ptr::addr_of!(I)).as_ptr() }
+    I.lock().expect("grid integer buffer mutex poisoned").as_ptr()
 }
 
 // 5단계: 대륙 판 고르기 (JS pickContinentalPlates 대응). 난수는 JS의 R()을 그대로 호출.
@@ -543,15 +541,15 @@ extern "C" {
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_rng_swap(s: u32) -> u32 {
-    let p = RNG;
-    RNG = s;
+    let p = rng_state();
+    set_rng_state(s);
     p
 }
 #[no_mangle]
 pub extern "C" fn pick(mode: u32, m: usize, edges: usize, np: usize, share: f64) {
     unsafe {
-        let buf = &*std::ptr::addr_of!(BUF);
-        let ib = &mut *std::ptr::addr_of_mut!(I);
+        let buf = BUF.lock().expect("grid buffer mutex poisoned");
+        let mut ib = I.lock().expect("grid integer buffer mutex poisoned");
         let off = &ib[..m + 1];
         let adj = &ib[m + 1..m + 1 + edges];
         let b0 = m + 1 + edges;
@@ -762,13 +760,13 @@ pub extern "C" fn out_len() -> usize {
     ib().len()
 }
 // 6단계: 타일·코너 인접 그래프, 잎 판 병합, 바다 분지 나누기
-pub(crate) fn ib() -> &'static mut Vec<i32> {
-    unsafe { &mut *std::ptr::addr_of_mut!(I) }
+pub(crate) fn ib() -> std::sync::MutexGuard<'static, Vec<i32>> {
+    I.lock().expect("grid integer buffer mutex poisoned")
 }
 // I: 면 3k. 결과: off n+1 | adj
 #[no_mangle]
 pub extern "C" fn tile_graph(n: usize, k: usize) {
-    let b = ib();
+    let mut b = ib();
     let mut s = vec![[0i32; 6]; n];
     let mut c = vec![0usize; n];
     for q in b[..3 * k].chunks(3) {
@@ -793,7 +791,7 @@ pub extern "C" fn tile_graph(n: usize, k: usize) {
 // I: 면 3k. 결과: 면마다 이웃 3개(닫힌 구면), 없으면 -1
 #[no_mangle]
 pub extern "C" fn corner_graph(n: usize, k: usize) {
-    let b = ib();
+    let mut b = ib();
     let mut em = std::collections::HashMap::new();
     let mut cn = vec![-1i32; 3 * k];
     let mut c = vec![0usize; k];
@@ -819,7 +817,7 @@ pub extern "C" fn corner_graph(n: usize, k: usize) {
 }
 // I: off m+1 | adj | pl m. 결과: pl m | 지운 판 번호들(순서대로)
 pub(crate) extern "C" fn merge_leaves(m: usize, edges: usize, np: usize) {
-    let b = ib();
+    let mut b = ib();
     let off = b[..m + 1].to_vec();
     let adj = b[m + 1..m + 1 + edges].to_vec();
     let mut pl = b[m + 1 + edges..].to_vec();
@@ -867,7 +865,7 @@ pub(crate) extern "C" fn merge_leaves(m: usize, edges: usize, np: usize) {
 // I: off n+1 | adj | kind n. 결과: sr n | d n | 분지별 타일 수
 #[no_mangle]
 pub extern "C" fn sea_basins(n: usize, edges: usize, h: i32) {
-    let b = ib();
+    let mut b = ib();
     let off = b[..n + 1].to_vec();
     let adj = b[n + 1..n + 1 + edges].to_vec();
     let kind = b[n + 1 + edges..].to_vec();
@@ -995,7 +993,7 @@ pub extern "C" fn sea_basins(n: usize, edges: usize, h: i32) {
 // 육지 덩어리 (JS seaMap, landMap 공용). I: off n+1 | adj | kind n. 결과: 육지 수 m | 방문 순서 m | 덩어리별 크기
 #[no_mangle]
 pub extern "C" fn land_comps(n: usize, edges: usize) {
-    let b = ib();
+    let mut b = ib();
     let (mut seen, mut st, mut ord, mut sizes) = (vec![false; n], Vec::new(), Vec::new(), Vec::new());
     {
         let off = &b[..n + 1];
@@ -1055,7 +1053,7 @@ pub(crate) fn or1(v: f64) -> f64 {
 #[no_mangle]
 pub extern "C" fn smooth_ring(nv: usize, r: usize, k: usize, shore: u32) {
     unsafe {
-        let b = &mut *std::ptr::addr_of_mut!(BUF);
+        let mut b = BUF.lock().expect("grid buffer mutex poisoned");
         let ib = ib();
         let ids = &ib[2 * nv..2 * nv + r];
         let f = &ib[2 * nv + r..2 * nv + r + 3 * k];

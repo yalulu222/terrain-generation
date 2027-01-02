@@ -11,7 +11,7 @@ use crate::river_graph_finish::{hp_climate_store, hp_mesh_derive, NB};
 use crate::terrain_field::hp_fw_nplate;
 use crate::water_flow::hp_c_ptr;
 // ===== 판 생성 지휘: 인접 그래프 → 판·지각·응력 → 격자를 Rust 호출 한 번으로 =====
-pub(crate) static mut PLATE_NB: (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
+pub(crate) static PLATE_NB: std::sync::Mutex<(Vec<f64>, Vec<f64>)> = std::sync::Mutex::new((Vec::new(), Vec::new()));
 
 #[no_mangle]
 pub unsafe extern "C" fn hp_generate_plates(
@@ -47,7 +47,7 @@ pub unsafe extern "C" fn hp_generate_plates(
     hp_plate_grid(rp, 3 * m, cell, &mut tmp);
     *out = len as f64;
     *out.add(1) = adj.len() as f64;
-    *std::ptr::addr_of_mut!(PLATE_NB) = (off, adj);
+    *PLATE_NB.lock().expect("plate adjacency mutex poisoned") = (off, adj);
 }
 
 // 판 격자(분할 수 freq)를 Rust 안에서 만들고 판 생성까지 한 번에
@@ -61,8 +61,8 @@ pub unsafe extern "C" fn hp_world_plates(
     out: *mut f64,
 ) {
     hp_ico(freq as _);
-    let v = (&*std::ptr::addr_of!(V)).clone();
-    let f: Vec<f64> = (&*std::ptr::addr_of!(F)).iter().map(|&x| x as f64).collect();
+    let v = V.lock().expect("icosahedron vertices mutex poisoned").clone();
+    let f: Vec<f64> = F.lock().expect("icosahedron faces mutex poisoned").iter().map(|&x| x as f64).collect();
     hp_generate_plates(v.as_ptr(), v.len() / 3, f.as_ptr(), f.len() / 3, cp, nc, pp, cell, out)
 }
 
@@ -120,17 +120,19 @@ pub unsafe extern "C" fn hp_climate_compute(
 // 월별 대기 한 번에: 타일 기본값 → 비교용 기온 → 대기 순환 → 기존 값과 비교
 
 // 타일 선택: 정점·이웃을 Rust가 보관하고 가장 가까운 타일을 찾아감
-pub(crate) static mut PICK: (Vec<f64>, Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new(), Vec::new());
+pub(crate) static PICK: std::sync::Mutex<(Vec<f64>, Vec<usize>, Vec<usize>)> =
+    std::sync::Mutex::new((Vec::new(), Vec::new(), Vec::new()));
 #[no_mangle]
 pub unsafe extern "C" fn hp_pick_set(v: *const f64, off: *const u32, adj: *const u32, n: usize, m: usize) {
-    let p = &mut *std::ptr::addr_of_mut!(PICK);
+    let mut p = PICK.lock().expect("tile picker mutex poisoned");
     p.0 = std::slice::from_raw_parts(v, 3 * n).to_vec();
     p.1 = std::slice::from_raw_parts(off, n + 1).iter().map(|&x| x as usize).collect();
     p.2 = std::slice::from_raw_parts(adj, m).iter().map(|&x| x as usize).collect();
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_pick_walk(x: f64, y: f64, z: f64, start: i32) -> i32 {
-    let (v, off, adj) = &*std::ptr::addr_of!(PICK);
+    let picker = PICK.lock().expect("tile picker mutex poisoned");
+    let (v, off, adj) = (&picker.0, &picker.1, &picker.2);
     let n = v.len() / 3;
     let dot = |i: usize| v[3 * i] * x + v[3 * i + 1] * y + v[3 * i + 2] * z;
     let (mut best, mut bd) = (0usize, -2.0f64);
@@ -208,7 +210,8 @@ pub unsafe extern "C" fn hp_generate_terrain(
         d.push(&raw[at + 1..at + 1 + l]);
         at += 1 + l;
     }
-    for (i, v) in (&*std::ptr::addr_of!(COARSE)).iter().enumerate() {
+    let coarse = COARSE.lock().expect("coarse terrain mutex poisoned");
+    for (i, v) in coarse.iter().enumerate() {
         d[1 + i] = v;
     }
     fn slot(b: &mut Vec<f64>, i: f64) {
@@ -525,11 +528,11 @@ pub unsafe extern "C" fn hp_generate_terrain(
 
 #[no_mangle]
 pub unsafe extern "C" fn hp_climate_ptr() -> *const f64 {
-    (&*std::ptr::addr_of!(CLIM)).1.as_ptr()
+    CLIM.lock().expect("climate store mutex poisoned").1.as_ptr()
 }
 #[no_mangle]
 pub unsafe extern "C" fn hp_climate_select(id: u32) -> u32 {
-    ((*std::ptr::addr_of!(CLIM)).0 == id) as u32
+    (CLIM.lock().expect("climate store mutex poisoned").0 == id) as u32
 }
 
 // ===== 화산 목록: 판 버퍼에서 바로 읽어 생성 (JS 객체 없음). 판 정보 = 타일 23칸 뒤에 판마다 [w3,sp,c,t,area,k,이웃k] =====
@@ -553,7 +556,7 @@ pub(crate) unsafe extern "C" fn hp_volcanoes(c: *const f64, d: *const f64, m: us
 }
 
 // ===== 저해상도 지형: low, stress, continent, dist, shore, core 는 Rust 가 보관. out = sea, sr, lo, hi =====
-pub(crate) static mut COARSE: Vec<Vec<f64>> = Vec::new();
+pub(crate) static COARSE: std::sync::Mutex<Vec<Vec<f64>>> = std::sync::Mutex::new(Vec::new());
 #[no_mangle]
 pub unsafe extern "C" fn hp_coarse_lattice(p: *const f64, n: usize, seed: u32, k: *const f64, out: *mut f64) {
     let k = std::slice::from_raw_parts(k, 6);
@@ -591,7 +594,7 @@ pub unsafe extern "C" fn hp_coarse_lattice(p: *const f64, n: usize, seed: u32, k
     );
     let f = |x: f64| x as f32 as f64;
     let w = |a: &[f32]| a.iter().map(|&x| x as f64).collect::<Vec<f64>>();
-    *std::ptr::addr_of_mut!(COARSE) = vec![
+    *COARSE.lock().expect("coarse terrain mutex poisoned") = vec![
         (0..n).map(|i| f(h[i] - det[i])).collect(),
         s.iter().map(|&x| f(x)).collect(),
         cc.iter().map(|&x| (x != 0) as u8 as f64).collect(),
@@ -618,11 +621,10 @@ pub unsafe extern "C" fn hp_coarse_lattice(p: *const f64, n: usize, seed: u32, k
 // 생성 중 WASM 메모리가 여러 번 나뉘어 늘어나면 느리다. 첫 생성 때 한 번에 늘려 두고 바로 반납한다.
 // 크기는 타일 수에 비례(92,162개에서 약 308MB, 실제 최대 사용량은 약 400MB). 큰 맵은 상한까지만. 확보에 실패해도 그대로 진행
 unsafe fn reserve_heap(n: usize) {
-    static mut DONE: bool = false;
-    if DONE {
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    DONE = true;
     let mut v: Vec<u8> = Vec::new();
     let _ = v.try_reserve_exact(n.saturating_mul(3500).min(320 << 20));
     std::hint::black_box(&v);
@@ -639,7 +641,7 @@ pub unsafe extern "C" fn hp_run_terrain(dv: *const f64, nv: usize, ep: *const f6
     hp_grid_store();
     hp_mesh_derive(n as _, k as _);
     hp_gen_topology(n as _, k as _);
-    let cn0 = (&*std::ptr::addr_of!(NB))[1][0] as f64;
+    let cn0 = NB.lock().expect("neighbor store mutex poisoned")[1][0] as f64;
     let sut = if d[113] > 0.0 && d[115] > 0.0 { 1.0 } else { 0.0 };
     let ha = round((round(c[88] * level / c[89]) + 1.0) * d[122]).max(1.0);
     let hm = round(c[86] * level / c[87]).max(3.0).max(ha);
@@ -753,7 +755,8 @@ pub unsafe extern "C" fn hp_run_terrain(dv: *const f64, nv: usize, ep: *const f6
     let bio = [d[72], d[73], d[77], d[78], d[17], d[75], d[74], d[18], d[19], d[76], d[20], d[79]];
     let (cl, dl) = (vec![0.0; k], vec![0.0; n]);
     let mut raw = Vec::new();
-    let blocks: [&[f64]; 10] = [&*std::ptr::addr_of!(COARSE_F), &[], &[], &[], &[], &[], &[], &bio, &cl, &dl];
+    let coarse_f = COARSE_F.lock().expect("coarse face mutex poisoned");
+    let blocks: [&[f64]; 10] = [&coarse_f, &[], &[], &[], &[], &[], &[], &bio, &cl, &dl];
     for b in blocks {
         raw.push(b.len() as f64);
         raw.extend_from_slice(b);
@@ -776,12 +779,13 @@ pub unsafe extern "C" fn hp_run_terrain(dv: *const f64, nv: usize, ep: *const f6
 }
 
 // coarse 격자와 높이 분포: 격자 생성, 판 데이터 적용, 해수면 계산. 면은 지형 생성용으로 보관
-static mut COARSE_F: Vec<f64> = Vec::new();
+static COARSE_F: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 #[no_mangle]
 pub unsafe extern "C" fn hp_world_lattice(freq: usize, m: usize, np: usize, seed: u32, k: *const f64, out: *mut f64) {
     hp_ico(freq as _);
-    let v = (&*std::ptr::addr_of!(V)).clone();
-    *std::ptr::addr_of_mut!(COARSE_F) = (&*std::ptr::addr_of!(F)).iter().map(|&x| x as f64).collect();
+    let v = V.lock().expect("icosahedron vertices mutex poisoned").clone();
+    *COARSE_F.lock().expect("coarse face mutex poisoned") =
+        F.lock().expect("icosahedron faces mutex poisoned").iter().map(|&x| x as f64).collect();
     hp_plate_grid_apply();
     hp_fw_from_plates(m as _);
     hp_fw_nplate(np as _);

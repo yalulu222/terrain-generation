@@ -64,22 +64,23 @@ pub(crate) fn hyp3(a: [f64; 3]) -> f64 {
     s.sqrt() * m
 }
 // k = __C[1455]; out = east(3n), north(3n), lf(n)
-pub(crate) unsafe extern "C" fn hp_climate_geometry(v: *const f64, n: usize, k: f64, out: *mut f64) {
+pub(crate) fn climate_geometry(v: &[f64], k: f64, out: &mut [f64]) {
+    let n = v.len() / 3;
     for i in 0..n {
         let o = i * 3;
-        let (px, py, pz) = (*v.add(o), *v.add(o + 1), *v.add(o + 2));
+        let (px, py, pz) = (v[o], v[o + 1], v[o + 2]);
         let la = py.asin();
         let (ex, ez) = (pz, -px);
         let el = hyp3([ex, 0.0, ez]);
         let (nx, ny, nz) = (-px * py, 1.0 - py * py, -pz * py);
         let nl = hyp3([nx, ny, nz]);
-        *out.add(o) = ex / el;
-        *out.add(o + 1) = 0.0 / el;
-        *out.add(o + 2) = ez / el;
-        *out.add(3 * n + o) = nx / nl;
-        *out.add(3 * n + o + 1) = ny / nl;
-        *out.add(3 * n + o + 2) = nz / nl;
-        *out.add(6 * n + i) = k * (1.0 + (6.0 * la).cos());
+        out[o] = ex / el;
+        out[o + 1] = 0.0 / el;
+        out[o + 2] = ez / el;
+        out[3 * n + o] = nx / nl;
+        out[3 * n + o + 1] = ny / nl;
+        out[3 * n + o + 2] = nz / nl;
+        out[6 * n + i] = k * (1.0 + (6.0 * la).cos());
     }
 }
 // V8의 Math.hypot와 같은 순서로 계산
@@ -110,10 +111,21 @@ pub(crate) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 // 시드 난수(mulberry32). hp_rng_swap 은 상태를 바꾸고 이전 상태를 돌려줌
-pub(crate) static mut RNG: u32 = 0;
-pub(crate) unsafe fn rnd() -> f64 {
-    RNG = RNG.wrapping_add(0x6D2B79F5);
-    let a = RNG;
+thread_local! {
+    static RNG_STATE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+pub(crate) fn rng_state() -> u32 {
+    RNG_STATE.with(std::cell::Cell::get)
+}
+pub(crate) fn set_rng_state(state: u32) {
+    RNG_STATE.with(|rng| rng.set(state));
+}
+pub(crate) fn rnd() -> f64 {
+    let a = RNG_STATE.with(|rng| {
+        let next = rng.get().wrapping_add(0x6D2B79F5);
+        rng.set(next);
+        next
+    });
     let mut t = (a ^ (a >> 15)).wrapping_mul(1 | a);
     t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
     (t ^ (t >> 14)) as f64 / 4294967296.0
@@ -214,7 +226,7 @@ pub(crate) fn grid<'a>(v: &'a [f64], nbo: &'a [f64], nbd: &'a [f64]) -> Grid<'a>
 }
 
 // ===== 지형 색: 기후 값을 Rust에 보관하고 타일 색을 여기서 계산 =====
-pub(crate) static mut CLIM: (u32, Vec<f64>) = (0, Vec::new());
+pub(crate) static CLIM: std::sync::Mutex<(u32, Vec<f64>)> = std::sync::Mutex::new((0, Vec::new()));
 pub(crate) type Rgb = [f64; 3];
 pub(crate) fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -279,9 +291,28 @@ pub(crate) fn b(v: bool) -> f64 {
 }
 
 // ---- exports ----
-pub(crate) static mut FW: Option<FieldWorld> = None;
-pub(crate) fn fw() -> &'static mut FieldWorld {
-    unsafe { (*std::ptr::addr_of_mut!(FW)).get_or_insert_with(FieldWorld::new) }
+static FW: std::sync::Mutex<Option<FieldWorld>> = std::sync::Mutex::new(None);
+
+pub(crate) struct FieldWorldGuard(std::sync::MutexGuard<'static, Option<FieldWorld>>);
+
+impl std::ops::Deref for FieldWorldGuard {
+    type Target = FieldWorld;
+
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref().expect("field world missing")
+    }
+}
+
+impl std::ops::DerefMut for FieldWorldGuard {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.0.as_mut().expect("field world missing")
+    }
+}
+
+pub(crate) fn fw() -> FieldWorldGuard {
+    let mut world = FW.lock().expect("field world mutex poisoned");
+    world.get_or_insert_with(FieldWorld::new);
+    FieldWorldGuard(world)
 }
 pub(crate) unsafe fn take<T: Copy>(p: usize, n: usize) -> Vec<T> {
     std::slice::from_raw_parts(p as *const T, n).to_vec()

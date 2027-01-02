@@ -841,7 +841,7 @@ pub(crate) fn crust_chunk_b(
 }
 
 // ===== makeCrustMap 연결: 입력/출력은 f64 버퍼 =====
-pub(crate) static mut CR_OUT: Vec<f64> = Vec::new();
+pub(crate) static CR_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 // d = rp[3n], pa(w.x,w.y,w.z,speed,cont)[5np], mt[12], crust_cells, cores, shape, coverage, conv_thr, spacing_min
 // a = off[n+1], adj[m], pl[n]
 pub(crate) extern "C" fn hp_crust_map(
@@ -909,7 +909,7 @@ pub(crate) extern "C" fn hp_crust_map(
         k[15],
         &|x, y, z| vn(x, y, z, seed),
     );
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(CR_OUT) };
+    let mut out = CR_OUT.lock().expect("crust output mutex poisoned");
     out.clear();
     out.extend(b.value.iter().map(|&v| v as f64));
     out.extend(b.cell.iter().map(|&v| v as f64));
@@ -920,7 +920,7 @@ pub(crate) extern "C" fn hp_crust_map(
 }
 
 // ===== volcanoList 포팅. k = __C[951..=1002], d = [volMin,volN,hot,hsLen,hsIsle,hsPeak,hsWander,hsStep,msf,riftD,riftW,level,np]
-pub(crate) static mut VO_OUT: Vec<f64> = Vec::new();
+pub(crate) static VO_OUT: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 pub(crate) extern "C" fn hp_volcano_list(
     k: *const f64,
     d: *const f64,
@@ -934,7 +934,7 @@ pub(crate) extern "C" fn hp_volcano_list(
     let np = d[12] as usize;
     let cont = unsafe { std::slice::from_raw_parts(cont, np) };
     let om = unsafe { std::slice::from_raw_parts(omega, 3 * np) };
-    let w = fw();
+    let mut w = fw();
     let mut r = Mulberry::new((seed as u64 * 7919 + 101) as u32);
     let cross =
         |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -982,7 +982,7 @@ pub(crate) extern "C" fn hp_volcano_list(
         let q = (1.0 - y * y).sqrt();
         let a = i as f64 * c(955);
         let p = [q * fd_cos(a), y, q * fd_sin(a)];
-        let tc = tec(w, p, seed, None);
+        let tc = tec(&mut w, p, seed, None);
         let (mut lam, mut t) = (0.0, 0);
         if (tc.kd == 2.0 as _ || tc.kd == 4.0 as _) && tc.cv > c(956) {
             lam = tc.m * gs((tc.d - c(957)) / (c(958) * tc.wn));
@@ -1041,8 +1041,8 @@ pub(crate) extern "C" fn hp_volcano_list(
         let an = 6.2832 * r.next();
         let q = (1.0 - z * z).sqrt();
         let p0 = [q * fd_cos(an), z, q * fd_sin(an)];
-        let f = field(w, p0, seed, d[8], d[9], d[10], None);
-        let tp = tec(w, p0, seed, None);
+        let f = field(&mut w, p0, seed, d[8], d[9], d[10], None);
+        let tp = tec(&mut w, p0, seed, None);
         let pp = f[24] as usize;
         if f[20] > 0.0 || cont[pp] != 0 || f[19].abs() >= c(988) || tp.d <= c(989) {
             continue;
@@ -1071,14 +1071,14 @@ pub(crate) extern "C" fn hp_volcano_list(
                 nx[a] = cur[a] * fd_cos(st) + (t1[a] * fd_cos(th) + t2[a] * fd_sin(th)) * fd_sin(st);
             }
             cur = norm3(nx);
-            let fj = field(w, cur, seed, d[8], d[9], d[10], None);
+            let fj = field(&mut w, cur, seed, d[8], d[9], d[10], None);
             if fj[24] as usize != pp || fj[20] > 0.0 {
                 break;
             }
             j += 1.0;
         }
     }
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(VO_OUT) };
+    let mut out = VO_OUT.lock().expect("volcano output mutex poisoned");
     out.clear();
     for v in &l {
         out.extend_from_slice(v);
@@ -1189,7 +1189,7 @@ pub(crate) extern "C" fn hp_terrain_field_batch(
     ocore: *mut f32,
     odet: *mut f64,
 ) {
-    let w = fw();
+    let mut w = fw();
     let sm = |a: f64, b: f64, x: f64| {
         let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
@@ -1198,7 +1198,7 @@ pub(crate) extern "C" fn hp_terrain_field_batch(
         unsafe {
             let p = [*pts.add(3 * i), *pts.add(3 * i + 1), *pts.add(3 * i + 2)];
             if map == 0 {
-                let r = field(w, p, seed, msf, rd, rw, None);
+                let r = field(&mut w, p, seed, msf, rd, rw, None);
                 *oh.add(i) = r[18];
                 *os.add(i) = r[19];
                 *oc.add(i) = (r[20] > 0.0) as u8;
@@ -1224,7 +1224,7 @@ pub(crate) extern "C" fn hp_terrain_field_batch(
             let bc = 1.0 - sm(C[1200], C[1201], shore.abs());
             let k = 1.0 - (1.0 - bt) * (1.0 - bc);
             if k == 1.0 {
-                *oh.add(i) = field(w, p, seed, msf, rd, rw, Some(q))[18];
+                *oh.add(i) = field(&mut w, p, seed, msf, rd, rw, Some(q))[18];
                 continue;
             }
             let core = mix(lcore);
@@ -1235,7 +1235,7 @@ pub(crate) extern "C" fn hp_terrain_field_batch(
                 + (vn(q[0] * 15.0 + 9.0, q[1] * 15.0 + 3.0, q[2] * 15.0 + 12.0, seed) - C[1192]) * C[1197];
             let mut h = mix(low) + fine;
             if k > C[1203] {
-                let e = field(w, p, seed, msf, rd, rw, Some(q));
+                let e = field(&mut w, p, seed, msf, rd, rw, Some(q));
                 h += (e[18] - h) * k;
             }
             *oh.add(i) = h;

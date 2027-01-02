@@ -144,7 +144,7 @@
     var h,r;
     switch(key){
       case 'hh':return both(function(i){return T.ht[i]});
-      case 'hm':return [land(function(i){return elevM(LAST.config,T,T.ht[i])})];
+      case 'hm':h=elevationValues(T);return [land(function(i){return h[i]})];
       case 'st':return both(function(i){return Math.abs(T.st[i])>=.01?T.st[i]:NaN});
       case 'wd':return both(function(i){var w=T.wd[i];return w?Math.hypot(w[0],w[1],w[2]):NaN});
       case 'cu':return [sea_(function(i){return T.cu[i]})];

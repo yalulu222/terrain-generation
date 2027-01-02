@@ -1,4 +1,4 @@
-use crate::color_maps::{hp_lake_temp, WORLD_STORE};
+use crate::color_maps::{elevation_m, hp_lake_temp, WORLD_STORE};
 use crate::core_defs::{fd_cos, fd_exp, fd_sin, hyp3, Col, CLIM};
 use crate::grid::{fbm3, vn};
 use crate::rain_names::hp_biome;
@@ -706,9 +706,9 @@ pub(crate) unsafe extern "C" fn hp_floodplain(
 // 범람원: 강 그래프(RG_OUT, RG_SLOPE)와 생성 결과(WORLD_STORE)에서 바로 계산
 #[no_mangle]
 pub unsafe extern "C" fn hp_rg_floodplain(n: usize, nc: usize, cst: *const f64, level: f64, out: *mut f64) {
-    let rg = &*std::ptr::addr_of!(RG_OUT);
-    let slope = &*std::ptr::addr_of!(RG_SLOPE);
-    let w: Vec<Vec<f64>> = (&*std::ptr::addr_of!(WORLD_STORE)).iter().map(Col::wide).collect();
+    let rg = RG_OUT.lock().expect("river graph output mutex poisoned");
+    let slope = RG_SLOPE.lock().expect("river slope mutex poisoned");
+    let w: Vec<Vec<f64>> = WORLD_STORE.lock().expect("world store mutex poisoned").iter().map(Col::wide).collect();
     let (land, ht, lk) = (&w[27], &w[33], &w[35]);
     let t = &rg[5 * nc..rg.len() - 1];
     let col = |j: usize, i: usize| t[j * n + 4 + i];
@@ -760,16 +760,12 @@ pub(crate) unsafe extern "C" fn hp_climate_inputs(
     n: usize,
     out: *mut f64,
 ) {
+    let c = std::slice::from_raw_parts(c, 2030);
     let zonal = zonal_fn(c, tmp);
     let o = std::slice::from_raw_parts_mut(out, 12 * n);
     for i in 0..n {
         let h = *ht.add(i);
-        let m = if h <= sea + *c.add(96) {
-            0.0
-        } else {
-            let r = ((h - sea - *c.add(97)) / (1.0 - sea - *c.add(98))).min(1.0);
-            7500.0 * r * r
-        };
+        let m = elevation_m(h, sea, c);
         let p = [*v.add(3 * i), *v.add(3 * i + 1), *v.add(3 * i + 2)];
         o[12 * i..12 * i + 12].copy_from_slice(&[
             m,
@@ -791,7 +787,7 @@ pub(crate) unsafe extern "C" fn hp_climate_inputs(
 // 바이옴 분류: 기후 저장소(타일당 48칸)에서 분류에 쓰는 16칸을 골라 hp_biome 에 넘김
 #[no_mangle]
 pub unsafe extern "C" fn hp_bio_stored(ids: *const f64, m: usize, p: *const f64, out: *mut f64) {
-    let c = &*std::ptr::addr_of!(CLIM);
+    let c = CLIM.lock().expect("climate store mutex poisoned");
     let mut f = Vec::with_capacity(16 * m);
     for j in 0..m {
         let i = *ids.add(j) as usize;
@@ -812,10 +808,10 @@ pub unsafe extern "C" fn hp_bio_stored(ids: *const f64, m: usize, p: *const f64,
 }
 
 // 위도별 평균 기온 (JS zonalT 와 같은 식)
-pub(crate) unsafe fn zonal_fn(c: *const f64, tmp: f64) -> impl Fn(f64) -> f64 {
+pub(crate) fn zonal_fn(c: &[f64], tmp: f64) -> impl Fn(f64) -> f64 {
     let mut e = [0.0f64; 120];
-    hp_ebm_solve(c.add(1437), e.as_mut_ptr());
-    let off = *c.add(1447);
+    unsafe { hp_ebm_solve(c[1437..].as_ptr(), e.as_mut_ptr()) };
+    let off = c[1447];
     move |y: f64| {
         let (xs, t) = e.split_at(60);
         let x = y.abs().min(1.0);
@@ -842,7 +838,7 @@ pub unsafe extern "C" fn hp_fire_run(
     n: usize,
     out: *mut f64,
 ) {
-    let c = &*std::ptr::addr_of!(CLIM);
+    let c = CLIM.lock().expect("climate store mutex poisoned");
     let ss = |a: f64, b: f64, x: f64| {
         let t = ((x - a) / (b - a)).max(0.0).min(1.0);
         t * t * (3.0 - 2.0 * t)
@@ -884,7 +880,8 @@ pub unsafe extern "C" fn hp_lake_fill(
     tmp: f64,
     out: *mut f64,
 ) {
-    let s = &*std::ptr::addr_of!(CLIM);
+    let c = std::slice::from_raw_parts(c, 2030);
+    let s = CLIM.lock().expect("climate store mutex poisoned");
     let mut ct = vec![f64::NAN; n];
     let mut cm = vec![f64::NAN; n];
     if has != 0 {

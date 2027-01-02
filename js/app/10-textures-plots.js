@@ -57,9 +57,9 @@
     +kdePlot(I,'hm','육지 해발고도','m',L1,{mark:[[200,'구릉'],[700,'고지'],[2000,'산악'],[4500,'설봉']]})}
   // v29: five land classes by elevation (m), measured per crust cell
   var LC5=[['평야',200,'#8fbf6a'],['구릉',700,'#c9c36a'],['고지',2000,'#c9955a'],['산악',4500,'#9a8578'],['고산 설봉', __C[1928],'#eef3f7']];
-  function lc5(T,i){var m=elevM(LAST.config,T,T.ht[i]),k=0;while(m>=LC5[k][1])k++;return k}
-  function landDist(T){var n=T.vv.length,I=new Float64Array(3*n),i,ids=0;
-    for(i=0;i<n;i++){var land=!(T.kind[i]<2||T.lk[i]),id=T.ln?T.ln[i]:-1;if(id+1>ids)ids=id+1;I.set([land?elevM(LAST.config,T,T.ht[i]):0,land?1:0,id],3*i)}
+  function lc5(T,i){return window.__hpRust.hp_land_class(T.ht[i],T.world.sea)}
+  function landDist(T){var n=T.vv.length,I=new Float64Array(3*n),heights=elevationValues(T),i,ids=0;
+    for(i=0;i<n;i++){var land=!(T.kind[i]<2||T.lk[i]),id=T.ln?T.ln[i]:-1;if(id+1>ids)ids=id+1;I.set([land?heights[i]:0,land?1:0,id],3*i)}
     var C=rustF64('hp_land_dist',[I,LC5.map(function(q){return q[1]})],5*(ids+1),function(f,p,o){f(p[0],n,p[1],ids,o)}),all={n:0,c:[0,0,0,0,0]},lands=[];
     for(var q=0;q<=ids;q++){var id2=q<ids?q:-1,c=Array.from(C.subarray(5*(id2+1),5*(id2+1)+5)),sum=c.reduce(function(a,b){return a+b},0);
       all.n+=sum;c.forEach(function(x,k){all.c[k]+=x});

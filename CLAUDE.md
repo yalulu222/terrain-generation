@@ -19,6 +19,19 @@ node tools/build-wasm.js render        # 고친 모듈만 (render, tile_store, e
 
 생성 결과를 일부러 바꾼 경우에만 `tools/baseline.txt` 를 갱신한다.
 
+## 도구
+
+```sh
+node tools/compare.js          # 작업 트리 vs HEAD: 해시 + 판 버퍼 + World 저장소 모든 열 (--all 설정 18개)
+node tools/compare.js --bench  # 같은 두 빌드의 시간 중앙값
+node tools/profile.js          # WASM 함수별 CPU 시간
+node tools/test.js all         # 검사 전부 (3분 안팎)
+```
+
+- 결과를 바꾸지 않는 Rust 수정은 `compare.js` 로 확인한다. 도구들은 임시 폴더에서 빌드해 저장소의 base64 를 건드리지 않는다.
+- Rust 를 고치면 `cargo fmt --all` (rustfmt 가 없으면 `apt-get install rustfmt-1.97`).
+- 작업 시작과 전달 전에 원격 루트에 남은 `.patch` 가 있는지 확인하고, 있으면 먼저 알린다.
+
 ## 전달 방식 (사용자는 아이폰만 사용)
 
 - 터미널 명령(`git apply`, `git push`)을 사용자에게 시키지 않는다.

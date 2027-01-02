@@ -1,7 +1,8 @@
 // 타일 하나의 강 정보 조회. hp_rg_split 의 타일 배열과 구간 표를 직접 읽는다
 use crate::river_graph_finish::{hp_rg_col, SEGQ};
 /// out: [강 있음, 강까지 칸 수, 하천 차수, 유량, 수계(-1 없음)]
-#[no_mangle] pub unsafe extern "C" fn hp_river_at(i: usize, out: *mut f64) {
+#[no_mangle]
+pub unsafe extern "C" fn hp_river_at(i: usize, out: *mut f64) {
     let int = |c: usize, i: usize| *(hp_rg_col(c) as *const i32).add(i);
     let segs = &*core::ptr::addr_of!(SEGQ);
     let (main, near) = (int(7, i), int(11, i));

@@ -1,0 +1,3 @@
+# cargo fmt 설정. 한 줄에 몰아 쓴 코드를 읽을 수 있게 나눈다
+max_width = 120
+use_small_heuristics = "Max"

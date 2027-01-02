@@ -77,7 +77,7 @@ pub(crate) extern "C" fn hp_stress_kernel(pos:*const f64,off:*const u32,edges:*c
   }
   let m=n;
   let mut s0:Vec<Vec<f32>>=vec![vec![0f32;m];6];
-  let mut sset:Vec<Vec<f32>>=vec![vec![0f32;m];6];let mut snext:Vec<Vec<f32>>=vec![vec![0f32;m];6];
+  let mut sset:Vec<[f32;6]>=vec![[0f32;6];m];let mut snext=sset.clone();
   let mut stress=vec![0f32;m];let mut shear=vec![0f32;m];
   for &i in &bd{
    let p=rp[i];let other=op[i] as usize;
@@ -104,20 +104,19 @@ pub(crate) extern "C" fn hp_stress_kernel(pos:*const f64,off:*const u32,edges:*c
    s0[3][i]=(d/vmax) as f32;s0[4][i]=(e/vmax) as f32;s0[5][i]=(f/vmax) as f32;
   }
   // 스크린 확산 (SO/SA: 같은 판 이웃)
-  let mut so=vec![0usize;m+1];let mut sa:Vec<usize>=Vec::new();
-  for i in 0..m{so[i]=sa.len();for &w in nb(i){ if plv[w]==plv[i]{sa.push(w)} }}
-  so[m]=sa.len();
+  // 6성분을 타일마다 붙여 두고 한 번에 계산한다. 성분별 덧셈 순서는 그대로라 결과가 같다
+  let mut so=vec![0u32;m+1];let mut sa:Vec<u32>=Vec::new();
+  for i in 0..m{so[i]=sa.len() as u32;for &w in nb(i){ if plv[w]==plv[i]{sa.push(w as u32)} }}
+  so[m]=sa.len() as u32;
+  let base:Vec<[f32;6]>=(0..m).map(|i|std::array::from_fn(|z|s0[z][i])).collect();
+  let den:Vec<f32>=(0..m).map(|i|1.0+0.72*((so[i+1]-so[i]) as f32)+0.22).collect();
   for _ in 0..72{
-   for z in 0..6{
-    for i in 0..m{ let mut sum=0.0f32;
-     for zs in so[i]..so[i+1]{sum+=sset[z][sa[zs]]}
-     let nn=(so[i+1]-so[i]) as f32;
-     snext[z][i]=(s0[z][i]+0.72*sum)/(1.0+0.72*nn+0.22);
-    }
+   for i in 0..m{ let mut sum=[0.0f32;6];
+    for &w in &sa[so[i] as usize..so[i+1] as usize]{let t=&sset[w as usize];for z in 0..6{sum[z]+=t[z]}}
+    for z in 0..6{snext[i][z]=(base[i][z]+0.72*sum[z])/den[i];}
    }
    std::mem::swap(&mut sset,&mut snext);
   }
-  
   
   let mut src=vec![-1i32;m];
   // 주응력
@@ -125,7 +124,7 @@ pub(crate) extern "C" fn hp_stress_kernel(pos:*const f64,off:*const u32,edges:*c
    let p=rp[i];
    let axis=if p[1].abs()<0.85{[0.0,1.0,0.0]}else{[1.0,0.0,0.0]};
    let ex=nrm(crs(axis,p));let ey=crs(p,ex);
-   let(xx,yy,zz,xy,xz,yz)=(sset[0][i] as f64,sset[1][i] as f64,sset[2][i] as f64,sset[3][i] as f64,sset[4][i] as f64,sset[5][i] as f64);
+   let(xx,yy,zz,xy,xz,yz)=(sset[i][0] as f64,sset[i][1] as f64,sset[i][2] as f64,sset[i][3] as f64,sset[i][4] as f64,sset[i][5] as f64);
    let quad=|u:[f64;3],v:[f64;3]|xx*u[0]*v[0]+yy*u[1]*v[1]+zz*u[2]*v[2]+xy*(u[0]*v[1]+u[1]*v[0])+xz*(u[0]*v[2]+u[2]*v[0])+yz*(u[1]*v[2]+u[2]*v[1]);
    let aa=quad(ex,ex);let bb=quad(ey,ey);let ab=quad(ex,ey);
    let mid=(aa+bb)*0.5;let rad=hypn(&[(aa-bb)*0.5,ab]);let l1=mid+rad;let l2=mid-rad;
@@ -140,7 +139,7 @@ pub(crate) extern "C" fn hp_stress_kernel(pos:*const f64,off:*const u32,edges:*c
   // 출력
   for i in 0..n{ *vel_o.add(i*3)=vel[i][0];*vel_o.add(i*3+1)=vel[i][1];*vel_o.add(i*3+2)=vel[i][2];
    *op_o.add(i)=op[i];*cv_o.add(i)=cv[i];*sh_o.add(i)=sh[i];*st_o.add(i)=stress[i];*sh2_o.add(i)=shear[i];*src_o.add(i)=src[i];
-   for c in 0..6{*ten_o.add(c*m+i)=sset[c][i]} }
+   for c in 0..6{*ten_o.add(c*m+i)=sset[i][c]} }
  }}
 
 

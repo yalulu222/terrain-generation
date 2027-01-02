@@ -98,3 +98,8 @@ export PATH=/usr/lib/rust-1.97/bin:$PATH
 - 여러 월드 동시 보관은 미구현 (WASM 저장소가 하나).
 - 남음: 조회 쪽의 `__C` 전역 읽기, WASM `static mut`.
 - 미확인: 브라우저 화면, 192단계 해시, `PlateStageCache` 적중 시 이전 최종 `sea` 가 다음 생성 입력이 되는지(실행 순서 의존 가능성).
+
+## WASM 성능 (2027-01-02)
+- `hp_carve` 힙을 (f32,u32) + bottom-up pop 으로, 인접 목록을 u32 로 바꿈. pop 순서가 같아 출력 동일.
+- `hp_stress_kernel` 72회 확산을 타일당 6성분 묶음으로 바꿈. 출력 동일.
+- priority-flood 에 FIFO 를 섞는 방식은 **쓰지 않음**: 동점 순서가 바뀌어 해시 6종이 달라지고 강 줄기가 381 → 377.

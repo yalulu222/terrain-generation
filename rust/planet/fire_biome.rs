@@ -396,23 +396,29 @@ pub(crate) unsafe extern "C" fn hp_carve(off:*const f64,adj:*const f64,ch_in:*co
  let(off,adj,ch_0,jt,rw,vh,cent,p)=(sl(off,k+1),sl(adj,m_adj),sl(ch_0,k),sl(jt,k),sl(rw,k),sl(vh,k),sl(cent,3*k),sl(p,23));
  let(sea,eps,iters,isp_k,ero_m,vol_res,isp_u)=(p[0],p[1],p[2] as usize,p[3],p[4],p[5],p[6]);
  let seed=p[7] as i64 as u32;let(up_sm,v_rough,creep_n,v_depth,v_min)=(p[8] as usize,p[9],p[10] as usize,p[11],p[12]);let c=&p[13..];
- let nb=|i:usize|off[i] as usize..off[i+1] as usize;
  let mut ch:Vec<f32>=sl(ch_in,k).iter().map(|&x|x as f32).collect();
  let mut u:Vec<f64>=sl(u_in,k).to_vec();
  let kc:Vec<f64>=(0..k).map(|i|(c[0]+c[1]*vn(cent[3*i]*3.0+21.0,cent[3*i+1]*3.0+21.0,cent[3*i+2]*3.0+21.0,seed)) as f32 as f64).collect();
+ // 힙 항목은 (f32,u32) 8바이트. 넣는 값은 전부 f32 로 정확히 표현되므로 비교 결과가 f64 때와 같다.
+ // pop 은 바닥까지 내린 뒤 올리는 방식. 표준 sift-down 과 배열 배치가 완전히 같아 동점 처리 순서도 그대로다.
+ // (FIFO 를 섞으면 동점 순서가 바뀌어 지형이 달라지므로 쓰지 않는다)
+ fn push(h:&mut Vec<(f32,u32)>,p:f32,id:usize){let mut i=h.len();h.push((p,id as u32));while i>0{let q=(i-1)>>1;if h[q].0<=p{break}h[i]=h[q];i=q}h[i]=(p,id as u32);}
+ fn pop(h:&mut Vec<(f32,u32)>)->usize{let top=h[0].1;let last=h.pop().unwrap();let n=h.len();if n>0{let mut i=0;let mut c=1;while c+1<n{c+=(h[c+1].0<h[c].0) as usize;h[i]=h[c];i=c;c=2*i+1;}if c<n{h[i]=h[c];i=c;}
+  while i>0{let q=(i-1)>>1;if h[q].0<last.0{break}h[i]=h[q];i=q}h[i]=last}top as usize}
+ // f64 로 넘어온 인접 목록은 한 번만 정수로 바꿔 둔다
+ let adj:Vec<u32>=adj.iter().map(|&x|x as u32).collect();let off:Vec<u32>=off.iter().map(|&x|x as u32).collect();
+ let nb=|i:usize|off[i] as usize..off[i+1] as usize;
  for _ in 0..up_sm{let u2=u.clone();for i in 0..k{let mut s=0.0;for e in nb(i){s+=u2[adj[e] as usize];}let len=nb(i).len().max(1) as f64;u[i]=(c[2]*u2[i]+c[3]*s/len) as f32 as f64;}}
  for i in 0..k{let hr=(ch[i] as f64-sea)/(1.0-sea);if hr>0.12{let q=[cent[3*i],cent[3*i+1],cent[3*i+2]];
   ch[i]=(ch[i] as f64+v_rough*(1.0-sea)*((hr-0.12)*3.0).min(1.0)*(fbm3(q[0]*45.0+7.0,q[1]*45.0+3.0,q[2]*45.0+9.0,seed)-0.5)) as f32;}}
- fn push(h:&mut Vec<(f64,usize)>,p:f64,id:usize){let mut i=h.len();h.push((p,id));while i>0{let q=(i-1)>>1;if h[q].0<=p{break}h[i]=h[q];i=q}h[i]=(p,id);}
- fn pop(h:&mut Vec<(f64,usize)>)->usize{let top=h[0].1;let last=h.pop().unwrap();let n=h.len();if n>0{let mut i=0;loop{let mut c=2*i+1;if c>=n{break}if c+1<n&&h[c+1].0<h[c].0{c+=1}if last.0<=h[c].0{break}h[i]=h[c];i=c}h[i]=last}top}
  let(mut recv,mut acc,mut pri,mut order)=(vec![-1i32;k],vec![0f32;k],vec![0f32;k],Vec::<usize>::with_capacity(k));
  let mut hp=Vec::new();
  let mut drain=|base:&[f32],key:Option<&[f32]>,recv:&mut Vec<i32>,acc:&mut Vec<f32>,pri:&mut Vec<f32>,order:&mut Vec<usize>|{
   let mut vis=vec![false;k];order.clear();
-  for i in 0..k{recv[i]=-1;pri[i]=0.0;acc[i]=rw[i] as f32;if (base[i] as f64)<sea{vis[i]=true;pri[i]=base[i];push(&mut hp,base[i] as f64,i);}}
+  for i in 0..k{recv[i]=-1;pri[i]=0.0;acc[i]=rw[i] as f32;if (base[i] as f64)<sea{vis[i]=true;pri[i]=base[i];push(&mut hp,base[i],i);}}
   while !hp.is_empty(){let c=pop(&mut hp);order.push(c);
    for s in nb(c){let m=adj[s] as usize;if !vis[m]{vis[m]=true;recv[m]=c as i32;
-    pri[m]=match key{Some(q)=>q[m],None=>(base[m] as f64).max(pri[c] as f64+eps) as f32};push(&mut hp,pri[m] as f64,m);}}}
+    pri[m]=match key{Some(q)=>q[m],None=>(base[m] as f64).max(pri[c] as f64+eps) as f32};push(&mut hp,pri[m],m);}}}
   for &c in order.iter().rev(){let r=recv[c];if r>=0{let r=r as usize;acc[r]=(acc[r] as f64+acc[c] as f64) as f32;}}};
  if iters==0{let base:Vec<f32>=ch_0.iter().map(|&x|x as f32).collect();let key:Vec<f32>=(0..k).map(|i|(ch_0[i]+jt[i]) as f32).collect();
   drain(&base,Some(&key),&mut recv,&mut acc,&mut pri,&mut order);}

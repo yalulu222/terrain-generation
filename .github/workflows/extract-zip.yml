@@ -35,7 +35,12 @@ jobs:
           patches=(*.patch)
           [ ${#patches[@]} -eq 0 ] && exit 0
           for p in "${patches[@]}"; do
-            git apply --index --verbose "$p"
+            # 이미 적용된 패치를 다시 올린 경우는 건너뛰고 지운다 (하나 때문에 전체가 멈추지 않게)
+            if git apply --check --reverse "$p" 2>/dev/null; then
+              echo "::notice::이미 적용된 패치라 지움: $p"
+            else
+              git apply --index --verbose "$p"
+            fi
             git rm -qf "$p"
           done
           # Rust 가 바뀐 패치는 여기서 WASM 을 빌드하므로 패치에 base64 를 넣지 않아도 된다

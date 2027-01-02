@@ -20,17 +20,27 @@
     {tileStore(T,v,nb);
       var cc9=rustF64('hp_coast_run',[],2*n,function(fn,p,o){fn(n,cfg.level,cfg.DV.curReach,cfg.DV.curWind,cfg.DV.curAir,cfg.DV.windT,o)});
       T.cd.set(cc9.subarray(0,n));T.ca.set(cc9.subarray(n))}
-    {var ids=[],F=[],sid=[],key=bioKey(cfg);
-      for(i=0;i<n;i++)if(T.kind[i]>1&&!T.lk[i]){var O=clmRow(cfg,T,i);if(O&&T.clm.bk===key){b[i]=O[46];continue}
-        if(O){sid.push(i);continue}
-        var c=climate(cfg,T,i,v[i]);if(c.bk&&c.bk===key){b[i]=c.bio;continue}
-        ids.push(i);F.push(c.Tw,c.Tc,c.t,c.m,c.ai,c.mi,c.fire,c.cst?1:0,c.rl,c.fl,c.wl,c.s,c.run,c.g10,c.A,c.p)}
+    {var ids=[],F=[],sid=[],key=bioKey(cfg),first=-1;
       var P=[cfg.DV.tundra,cfg.DV.alpine,cfg.DV.wetFl,cfg.DV.wetWl,cfg.DV.desert,cfg.DV.coldDes,cfg.DV.hotT,cfg.DV.steppe,cfg.DV.rainforest,cfg.DV.boreal,cfg.DV.forest,cfg.DV.rainF].concat(cfg.C.slice(141,151));
-      var B=rustF64('hp_biome',[F,P],ids.length,function(fn,p,o){fn(p[0],p[1],ids.length,o)});
-      for(i=0;i<ids.length;i++)b[ids[i]]=B[i];
-      // 저장소에 있는 타일은 Rust 가 기후 저장소에서 바로 읽어 분류
-      if(sid.length){clmRow(cfg,T,sid[0]);var SB=rustF64('hp_bio_stored',[sid,P],sid.length,function(fn,p,o){fn(p[0],sid.length,p[1],o)});
-        for(i=0;i<sid.length;i++)b[sid[i]]=SB[i];}}
+      // A fresh climate cache already contains every biome result. Select it once,
+      // then read/classify all land tiles in one WASM call instead of selecting a row per tile.
+      for(i=0;i<n;i++)if(T.kind[i]>1&&!T.lk[i]){first=i;break}
+      if(first>=0&&!(first in T.clm))climateRust(cfg,T);
+      var stored=first>=0&&T.clm.hpId&&T.clm.bk===key&&window.__hpRust.hp_climate_select(T.clm.hpId);
+      if(stored){
+        for(i=0;i<n;i++)if(T.kind[i]>1&&!T.lk[i])ids.push(i);
+        var SB=rustF64('hp_bio_stored',[ids,P],ids.length,function(fn,p,o){fn(p[0],ids.length,p[1],o)});
+        for(i=0;i<ids.length;i++)b[ids[i]]=SB[i];
+      }else{
+        for(i=0;i<n;i++)if(T.kind[i]>1&&!T.lk[i]){var O=clmRow(cfg,T,i);if(O&&T.clm.bk===key){b[i]=O[46];continue}
+          if(O){sid.push(i);continue}
+          var c=climate(cfg,T,i,v[i]);if(c.bk&&c.bk===key){b[i]=c.bio;continue}
+          ids.push(i);F.push(c.Tw,c.Tc,c.t,c.m,c.ai,c.mi,c.fire,c.cst?1:0,c.rl,c.fl,c.wl,c.s,c.run,c.g10,c.A,c.p)}
+        var B=rustF64('hp_biome',[F,P],ids.length,function(fn,p,o){fn(p[0],p[1],ids.length,o)});
+        for(i=0;i<ids.length;i++)b[ids[i]]=B[i];
+        // 저장소에 있는 타일은 Rust 가 기후 저장소에서 바로 읽어 분류
+        if(sid.length){clmRow(cfg,T,sid[0]);var SB=rustF64('hp_bio_stored',[sid,P],sid.length,function(fn,p,o){fn(p[0],sid.length,p[1],o)});
+          for(i=0;i<sid.length;i++)b[sid[i]]=SB[i];}}}
     // No post-classification rewrites: climatic transitions are represented by the source fields above.
     if(!T.sr)nameMaps(cfg,T);
     return b}

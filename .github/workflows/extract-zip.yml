@@ -38,6 +38,13 @@ jobs:
             git apply --index --verbose "$p"
             git rm -qf "$p"
           done
+          # Rust 가 바뀐 패치는 여기서 WASM 을 빌드하므로 패치에 base64 를 넣지 않아도 된다
+          if ! git diff --cached --quiet -- rust Cargo.toml Cargo.lock rust-toolchain.toml; then
+            rustup toolchain install
+            node tools/build-wasm.js planet render tile_store extra
+            rm -rf target   # 배포 아티팩트에 빌드 폴더가 들어가지 않게
+            git add js/wasm-data.js js/extra-wasm.js
+          fi
           node tools/test.js
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -9,8 +9,8 @@
     // 기후 저장소는 한 번만 선택하고, 타일마다 Rust 를 부르지 않고 바로 읽음
     if(T.clm&&api.hp_climate_select(T.clm.hpId))V=new Float64Array(api.memory.buffer,api.hp_climate_ptr(),48*n);
     for(i=0;i<n;i++){o=9*i;I[o]=T.bio?T.bio[i]:-1;I[o+1]=T.lk[i]?1:0;I[o+2]=T.kind[i];I[o+3]=T.dl&&T.dl[i]?1:0;I[o+4]=T.vo&&T.vo[i]?1:0;
-      d=T.clm&&Object.getOwnPropertyDescriptor(T.clm,i);if(!d)continue;
-      if(d.get&&V){I[o+5]=1;I[o+6]=V[48*i+4];I[o+7]=V[48*i];I[o+8]=V[48*i+13]}else{c=T.clm[i];if(c){I[o+5]=1;I[o+6]=c.Tw;I[o+7]=c.m;I[o+8]=c.rl}}}
+      if(V&&T.clm.allLazy)d=null;else{d=T.clm&&Object.getOwnPropertyDescriptor(T.clm,i);if(!d)continue}
+      if(V&&(!d||d.get)){I[o+5]=1;I[o+6]=V[48*i+4];I[o+7]=V[48*i];I[o+8]=V[48*i+13]}else{c=T.clm[i];if(c){I[o+5]=1;I[o+6]=c.Tw;I[o+7]=c.m;I[o+8]=c.rl}}}
     return rustF64('hp_tex_class',[I,cfg.C.slice(1903,1908).concat(TXB)],n,function(f,p,o){f(p[0],p[1],n,o)})}
   // every tile corner takes the mean colour of the like tiles (land / sea / lake) that meet there, so biomes fade into each other instead of changing at the hex edge
   function smoothRing(cfg,col,nv,rs,tp,f,T,shore){return window.__hpRing(col,nv,rs,tp,f,function(t){return txDom(T,t)},shore,cfg.C)}

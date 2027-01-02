@@ -62,9 +62,10 @@
       // 원본은 Rust 저장소. JS 객체는 그 타일을 실제로 읽을 때만 만든다
       var C=T.clm,id=C.hpId,lazy=fresh;if(fresh)C.bk=bk;
       function make(O,o){var r={},j;for(j=0;j<34;j++)r[K[j]]=O[o+j];r.cst=!!r.cst;r.qm=Array.from(O.subarray(o+34,o+46));r.bio=O[o+46];r.bk=bk;window.__clmMade=(window.__clmMade||0)+1;return r}
-      function def(i){function put(v){Object.defineProperty(C,i,{value:v,writable:true,enumerable:true,configurable:true})}
+      function def(i){function put(v){C.allLazy=false;Object.defineProperty(C,i,{value:v,writable:true,enumerable:true,configurable:true})}
         Object.defineProperty(C,i,{configurable:true,enumerable:true,set:put,get:function(){if(!api.hp_climate_select(id))throw new Error('climate: Rust 저장소에 없음');return make(new Float64Array(api.memory.buffer,api.hp_climate_ptr()+384*i,48),0)}})}
-      for(i=0;i<n;i++){if(i in C)continue;if(lazy)def(i);else C[i]=make(O,48*i)}
+      var all=lazy;for(i=0;i<n;i++){if(i in C){all=false;continue}if(lazy)def(i);else C[i]=make(O,48*i)}
+      C.allLazy=all; // 모든 칸이 접근자면 읽는 쪽이 칸마다 확인하지 않는다
     }catch(e){console.warn('Rust 기후 실패',e);throw e}
     finally{mem.forEach(function(x){api.hp_free_f64(x[0],x[1])})}
   }
